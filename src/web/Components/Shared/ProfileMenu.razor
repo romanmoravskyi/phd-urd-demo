@@ -1,0 +1,146 @@
+@inherits LocalizedComponent
+@inject ProfileState Profile
+@inject IJSRuntime JS
+@inject Translations Strings
+
+<div class="profile">
+    <button type="button" class="avatar@(_open ? " open" : "")" aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")"
+            title="@T("profile.title")" aria-label="@T("profile.title")" @onclick="Toggle">@Initial</button>
+    @if (_open)
+    {
+        <div class="menu-backdrop" @onclick="Close"></div>
+        <div class="menu" role="dialog" aria-label="@T("profile.title")" @onkeydown="OnMenuKey">
+            <div class="who">
+                <div class="avatar lg" aria-hidden="true">@Initial</div>
+                <div class="name">@DisplayName</div>
+            </div>
+            <hr />
+            <div class="group">
+                <div class="label" id="profile-theme">@T("profile.theme")</div>
+                <div class="seg" role="group" aria-labelledby="profile-theme">
+                    @foreach (var (mode, name) in Themes)
+                    {
+                        var on = Profile.Theme == mode;
+                        <button type="button" class="@(on ? "on" : null)" aria-pressed="@(on ? "true" : "false")"
+                                @onclick="@(() => Profile.Theme = mode)">@T("profile.theme." + name)</button>
+                    }
+                </div>
+            </div>
+            <div class="group">
+                <div class="label" id="profile-language">@T("profile.language")</div>
+                <div class="seg" role="group" aria-labelledby="profile-language">
+                    @foreach (var l in Languages)
+                    {
+                        var on = Lang.Current == l;
+                        <button type="button" lang="@l" class="@(on ? "on" : null)" aria-pressed="@(on ? "true" : "false")"
+                                @onclick="@(() => SetLangAsync(l))">@T("lang." + l)</button>
+                    }
+                </div>
+            </div>
+            <hr />
+            <button type="button" class="item" @onclick="OpenRename">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zm0 1a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM3 15c0-3 2.2-5 5-5s5 2 5 5h-1c0-2.4-1.7-4-4-4s-4 1.6-4 4z" /></svg>
+                @T("profile.rename")
+            </button>
+            <hr />
+            <div class="foot">@T("common.timeZone", ("zone", Fmt.Zone()))</div>
+        </div>
+    }
+    @if (_renaming)
+    {
+        <ConfirmDialog Title="@T("profile.title")" Help="@T("profile.help")" ConfirmText="@T("common.save")" OnConfirm="SaveAsync" OnCancel="CancelRename">
+            <div @onkeydown="OnNameKey">
+                <FluentTextField Id="profile-name" Label="@T("profile.name")" @bind-Value="_draft" Immediate="true"
+                                 Maxlength="@ProfileState.MaxNameLength" AutoFocus="true" Style="width: 100%" />
+            </div>
+        </ConfirmDialog>
+    }
+</div>
+
+@code {
+    private static readonly (DesignThemeModes Mode, string Name)[] Themes =
+    [
+        (DesignThemeModes.Light, "light"), (DesignThemeModes.Dark, "dark"), (DesignThemeModes.System, "system")
+    ];
+
+    // each language named in its own language, Ukrainian first
+    private static readonly string[] Languages = ["uk", "en"];
+
+    private bool _open;
+    private bool _renaming;
+    private string? _draft;
+
+    private string DisplayName => Profile.Name ?? T("profile.defaultName");
+
+    // nothing until the stored name is read, so the circle never shows the default letter first
+    private string Initial => Profile.Loaded ? ProfileState.Initial(DisplayName) : "";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Profile.Changed += Rerender;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !Profile.Loaded)
+        {
+            var stored = await JS.InvokeAsync<string>("demoWeb.getProfile");
+            Profile.SetName(stored);
+        }
+    }
+
+    private void Toggle() => _open = !_open;
+
+    private void Close() => _open = false;
+
+    private void OnMenuKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            _open = false;
+        }
+    }
+
+    private async Task SetLangAsync(string lang)
+    {
+        Lang.Set(lang);
+        await JS.InvokeVoidAsync("demoWeb.setLang", lang);
+    }
+
+    private void OpenRename()
+    {
+        _open = false;
+        _draft = DisplayName;
+        _renaming = true;
+    }
+
+    private void CancelRename() => _renaming = false;
+
+    // Enter in the name field saves; Escape is the dialog's own
+    private async Task OnNameKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SaveAsync();
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        // the default name of either language is stored as no name, so it follows a language switch
+        var draft = ProfileState.Normalize(_draft);
+        var isDefault = draft is null || Translations.Supported.Any(l => draft == Strings.Get(l, "profile.defaultName"));
+        var stored = Profile.SetName(isDefault ? null : draft);
+        _renaming = false;
+        await JS.InvokeVoidAsync("demoWeb.setProfile", stored);
+    }
+
+    private void Rerender() => _ = InvokeAsync(StateHasChanged);
+
+    public override void Dispose()
+    {
+        Profile.Changed -= Rerender;
+        base.Dispose();
+    }
+}

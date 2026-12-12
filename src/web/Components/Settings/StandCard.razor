@@ -1,0 +1,192 @@
+@inherits LocalizedComponent
+@using Demo.Contracts
+@using Demo.Web.Incidents
+@using Demo.Web.Scenario
+@inject ScenarioService Scenario
+@inject ScenarioStateConsumer ScenarioStates
+@inject IncidentCommands Commands
+@inject ScenarioConfig Config
+@inject SystemState State
+
+@* the «Стенд» card on /control: the presenter's controls; the only place demo wording may appear (control.*) *@
+<div class="stand">
+    <div class="stand-row">
+        <FluentButton Appearance="Appearance.Neutral" Disabled="@AnyRunning" Loading="@Running(ScenarioActions.StartGenerator)"
+                      OnClick="@(() => RunAsync(ScenarioActions.StartGenerator, null))">
+            <svg class="btn-icon" slot="start" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg>
+            @T("control.start")
+        </FluentButton>
+        <span class="caption seg-label" id="stand-slowdown">@T("control.slowdown")</span>
+        <div class="seg" role="group" aria-labelledby="stand-slowdown">
+            @foreach (var v in SlowdownValues.All)
+            {
+                var on = Slowdown == v;
+                <button type="button" class="@(on ? "on" : null)" aria-pressed="@(on ? "true" : "false")" disabled="@AnyRunning"
+                        @onclick="@(() => RunAsync(ScenarioActions.Slowdown, v))">@T("control.slowdown." + v)</button>
+            }
+        </div>
+        <span class="spacer"></span>
+        <FluentButton Appearance="Appearance.Outline" Class="danger" Disabled="@AnyRunning" Loading="@Running(ScenarioActions.Reset)"
+                      OnClick="@(() => _confirmReset = true)">@T("control.reset")</FluentButton>
+    </div>
+    <div class="stand-row scenarios" role="group" aria-labelledby="stand-scenario">
+        <span class="caption" id="stand-scenario">@T("control.scenario.label")</span>
+        @foreach (var e in StartEvents)
+        {
+            var scenario = e;
+            <FluentButton Appearance="Appearance.Neutral" Disabled="@(!CanStartScenario)" OnClick="@(() => SendAsync(scenario))">
+                @T("control.scenario." + scenario)
+            </FluentButton>
+        }
+        <FluentButton Appearance="Appearance.Outline" Disabled="@(!ScenarioRunning)" OnClick="@(() => SendAsync(ScenarioEvents.Stop))">
+            @T("control.scenario.stop")
+        </FluentButton>
+    </div>
+    <p class="form-msg" role="status">@StatusText</p>
+    @if (_error is { } err)
+    {
+        <p class="form-msg" data-state="error" role="alert">@T("control.error." + err)</p>
+    }
+</div>
+
+@if (_confirmReset)
+{
+    <ConfirmDialog Title="@T("control.reset.title")" ConfirmText="@T("control.reset")" Danger="true"
+                   OnConfirm="ResetAsync" OnCancel="@(() => _confirmReset = false)">
+        <p>@T("control.reset.text")</p>
+    </ConfirmDialog>
+}
+
+@code {
+    private Dictionary<string, ActionResult> _actions = [];
+    private ScenarioValues _values = default!;
+    private bool _confirmReset;
+    private string? _error;
+
+    private static readonly string[] StartEvents = [ScenarioEvents.Burst, ScenarioEvents.SensorFault, ScenarioEvents.TwoIncidents];
+    private Timer? _tick;
+
+    private bool AnyRunning => _actions.Values.Any(a => a.State == ActionStates.Running);
+
+    private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    private bool ScenarioRunning => ScenarioStates.IsRunning(Now());
+
+    /// <summary>The scenario buttons need the reading stream and no scenario in progress.</summary>
+    private bool CanStartScenario => !AnyRunning && !ScenarioRunning
+        && State.Snapshot.GetValueOrDefault(SystemComponents.Generator) == ComponentStates.Up;
+
+    /// <summary>The time from the scenario start as m:ss.</summary>
+    internal static string Elapsed(long seconds) => $"{seconds / 60}:{seconds % 60:00}";
+
+    /// <summary>The running scenario as a line, «Burst, zone 017: 2:10»; null when none runs.</summary>
+    private string? ScenarioText
+    {
+        get
+        {
+            var now = Now();
+            if (!ScenarioStates.IsRunning(now) || ScenarioStates.Current is not { } c)
+            {
+                return null;
+            }
+            var key = "control.scenario." + c.Event;
+            var name = Lang.Has(key) ? T(key) : c.Event;
+            if (c.Zones.Count > 0)
+            {
+                name += ", " + TCount("control.scenario.zones", c.Zones.Count, ("zones", string.Join(", ", c.Zones)));
+            }
+            var elapsed = (now - c.StartedAt) / 1000;
+            return now < c.StartedAt
+                ? T("control.scenario.starting", ("scenario", name))
+                : T("control.scenario.elapsed", ("scenario", name), ("time", Elapsed(elapsed)));
+        }
+    }
+
+    private bool Running(string action) => _actions.GetValueOrDefault(action)?.State == ActionStates.Running;
+
+    /// <summary>The slowdown in force, read from the delay the app set: none, or the normal or severe delay of the scenario file.</summary>
+    private string Slowdown => !State.SlowdownOn ? SlowdownValues.None
+        : State.SlowdownLatencyMs == _values.SevereSlowdownLatencyMs ? SlowdownValues.Severe
+        : SlowdownValues.Normal;
+
+    private string StatusText
+    {
+        get
+        {
+            // the app knows the stream only from its own start button and failures; unknown (after an app restart) says nothing
+            var generator = State.Snapshot.GetValueOrDefault(SystemComponents.Generator) switch
+            {
+                ComponentStates.Up => T("control.status.running"),
+                ComponentStates.Down => T("control.status.stopped"),
+                _ => null
+            };
+            var delay = State.SlowdownOn
+                ? T("control.status.delay", ("ms", Num((long)State.SlowdownLatencyMs)))
+                : T("control.status.noDelay");
+            var line = generator is null ? Capitalize(delay) : generator + " · " + delay;
+            return ScenarioText is { } scenario ? line + " · " + scenario : line;
+        }
+    }
+
+    private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _actions = new Dictionary<string, ActionResult>(Scenario.States);
+        _values = Config.Load();
+        // the running scenario's clock
+        _tick = new Timer(_ => _ = InvokeAsync(() =>
+        {
+            if (ScenarioRunning)
+            {
+                StateHasChanged();
+            }
+        }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        Listen(e =>
+        {
+            if (e.Name == "scenario" && e.Payload is ActionResult r)
+            {
+                _actions[r.Action] = r;
+            }
+            else if (e.Name == "scenario" && e.Payload is ScenarioState)
+            {
+                // the generator's answer: the line and the buttons read the consumer's state on this render
+            }
+            else if (e.Name is "component" or "backpressure" or "generator")
+            {
+                _values = Config.Load();
+            }
+        });
+    }
+
+    private async Task RunAsync(string action, string? value)
+    {
+        _error = null;
+        _confirmReset = false;
+        _values = Config.Load();
+        var result = await Scenario.RunAsync(action, value, CancellationToken.None);
+        _actions[action] = result;
+        _error = result.State == ActionStates.Error ? result.Code ?? "action_failed" : null;
+    }
+
+    private async Task SendAsync(string scenarioEvent)
+    {
+        _error = null;
+        _confirmReset = false;
+        var result = await ScenarioEndpoints.SendEventAsync(scenarioEvent, ScenarioStates, Commands, CancellationToken.None);
+        _error = result.State == ActionStates.Error ? result.Code ?? "action_failed" : null;
+    }
+
+    private async Task ResetAsync()
+    {
+        _confirmReset = false;
+        await RunAsync(ScenarioActions.Reset, null);
+    }
+
+    public override void Dispose()
+    {
+        _tick?.Dispose();
+        base.Dispose();
+    }
+}

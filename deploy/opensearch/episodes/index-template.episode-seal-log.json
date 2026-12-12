@@ -1,0 +1,38 @@
+{
+  "index_patterns": ["episode-seal-log"],
+  "priority": 100,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "1s"
+    },
+    "mappings": {
+      "dynamic": true,
+      "properties": {
+        "type":        { "type": "keyword" },
+        "runId":       { "type": "keyword" },
+        "mode":        { "type": "keyword" },
+        "episodeSeq":  { "type": "integer" },
+        "at":          { "type": "date", "format": "epoch_millis" },
+        "index":       { "type": "keyword" },
+        "indices":     { "type": "keyword" },
+        "episodes":    { "type": "integer" },
+        "closedBy":    { "type": "keyword" },
+        "episodeKey":  { "type": "keyword" },
+        "zoneId":      { "type": "keyword" },
+        "incidentId":  { "type": "keyword" },
+        "jobCount":    { "type": "integer" },
+        "storeCount":  { "type": "integer" },
+        "source":      { "type": "keyword" },
+        "detail":      { "type": "text" },
+        "reason":      { "type": "text" },
+        "counts":      { "type": "object", "enabled": false },
+        "perIndex":    { "type": "object", "enabled": false }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Demo build: the seal log the episode sealer writes, one document per event (summary, count-short, requeue, deferred, empty, seal, restart-seal, assert-fail). Diagnostics only; the web app reads the episode bounds and the closing level from the _meta of each closed provenance-detailed-* index. Field names follow the sealer of the episode-seal job of the aging-study code (see NOTICE), which wrote this index with dynamic mapping."
+  }
+}

@@ -1,0 +1,16 @@
+@using Demo.Web.I18n
+@inject LangState Lang
+
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>
+
+@code {
+    [Parameter]
+    public string? InitialLang { get; set; }
+
+    protected override void OnInitialized() => Lang.Set(InitialLang, notify: false);
+}

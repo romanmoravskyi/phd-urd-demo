@@ -1,0 +1,57 @@
+@inherits LocalizedComponent
+
+@* empty, loading and error states: one centred line drawn as a card where the content would be;
+   inside another card, a grid or a table it is bare (by the Bare flag, and by CSS when nested in a card) *@
+<div class="@(Bare ? null : "card state-card")">
+    @if (Kind == PanelKind.Loading)
+    {
+        @* one ring and one word, shown only after 300 ms (the CSS delay) so a quick answer never flickers *@
+        <div class="state loading" role="status" aria-busy="true">
+            <FluentProgressRing Width="20px" />
+            <span>@T("common.loading")</span>
+        </div>
+    }
+    else if (Kind == PanelKind.Error)
+    {
+        <div class="state error" role="alert">
+            <p class="title">@T(MessageKey)</p>
+            @if (OnRetry.HasDelegate)
+            {
+                <FluentButton Appearance="Appearance.Neutral" OnClick="OnRetry">@T("common.retry")</FluentButton>
+            }
+            @ChildContent
+        </div>
+    }
+    else
+    {
+        <div class="state">
+            <p class="title">@T(MessageKey)</p>
+            @ChildContent
+        </div>
+    }
+</div>
+
+@code {
+    public enum PanelKind { Loading, Empty, Error }
+
+    [Parameter]
+    public PanelKind Kind { get; set; } = PanelKind.Loading;
+
+    /// <summary>The translation key of the message (empty and error states).</summary>
+    [Parameter]
+    public string MessageKey { get; set; } = "";
+
+    /// <summary>True inside another card, a grid or a table: the panel draws no card of its own.</summary>
+    [Parameter]
+    public bool Bare { get; set; }
+
+    /// <summary>Kept for the pages that still pass it; the loading state is one ring whatever the row count.</summary>
+    [Parameter]
+    public int Rows { get; set; } = 5;
+
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

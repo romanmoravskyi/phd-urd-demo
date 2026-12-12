@@ -1,0 +1,21 @@
+{
+  "mode": "backpressure",
+  "backpressure": { "toSummary": 0.30, "toNone": 0.80 },
+  "cpu": { "toSummary": 0.60, "toNone": 0.75 },
+  "heap": { "toSummary": 0.60, "toNone": 0.75 },
+  "schedule": [
+    { "atMin": 0, "level": "DETAILED" }
+  ],
+  "pollSeconds": 5,
+  "escalatePolls": 2,
+  "cooldownPolls": 3,
+  "zones": {
+    "maxDetailed": 5,
+    "dropPct": 15,
+    "flowRisePct": 30,
+    "minSensorsDropped": 3,
+    "sensorDeviationPct": 20,
+    "consecutiveWindows": 2,
+    "cleanWindows": 3
+  }
+}

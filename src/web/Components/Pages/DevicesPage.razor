@@ -1,0 +1,193 @@
+@page "/devices"
+@inherits LocalizedComponent
+@using Demo.Web.Devices
+@inject DeviceRegistry Registry
+
+@* the registry of devices: search by name or serial number, filters by district, zone and type; ?zone=017 sets the zone filter *@
+<PageTitle>@T("nav.devices")</PageTitle>
+<div class="page-head">
+    <h1>@T("nav.devices")</h1>
+    <div class="filters">
+        <FluentSearch @bind-Value="_q" @bind-Value:after="ApplyAsync" Immediate="true" ImmediateDelay="300"
+                      Placeholder="@T("deviceList.search")" aria-label="@T("deviceList.search")" Style="width: 280px" />
+        <FluentSelect TOption="string" @bind-Value="_district" @bind-Value:after="ApplyAsync" aria-label="@T("place.allDistricts")">
+            <FluentOption Value="">@T("place.allDistricts")</FluentOption>
+            @foreach (var d in _districts)
+            {
+                <FluentOption Value="@d">@T("place.district", ("district", d))</FluentOption>
+            }
+        </FluentSelect>
+        <FluentSelect TOption="string" @bind-Value="_zone" @bind-Value:after="ApplyAsync" aria-label="@T("place.allZones")">
+            <FluentOption Value="">@T("place.allZones")</FluentOption>
+            @foreach (var z in _zones)
+            {
+                <FluentOption Value="@z">@T("place.zone", ("zone", z))</FluentOption>
+            }
+        </FluentSelect>
+        <FluentSelect TOption="string" @bind-Value="_type" @bind-Value:after="ApplyAsync" Class="wide" aria-label="@T("place.allTypes")">
+            <FluentOption Value="">@T("place.allTypes")</FluentOption>
+            @foreach (var t in TypeIds)
+            {
+                <FluentOption Value="@t">@T("deviceType." + t)</FluentOption>
+            }
+        </FluentSelect>
+    </div>
+</div>
+
+@if (_status == LoadStatus.Loading)
+{
+    <StatePanel />
+}
+else if (_status == LoadStatus.Error)
+{
+    <StatePanel Kind="StatePanel.PanelKind.Error" MessageKey="deviceList.error" OnRetry="LoadAsync" />
+}
+else if (_registryEmpty)
+{
+    <StatePanel Kind="StatePanel.PanelKind.Empty" MessageKey="deviceList.empty" />
+}
+else
+{
+    <div class="card table-card">
+        <FluentDataGrid @ref="_grid" Class="devices-grid" TGridItem="DeviceItem" ItemsProvider="@_provider" Pagination="@_pagination" ItemKey="@(r => r.DeviceId)"
+                        RowSize="DataGridRowSize.Small" ShowHover="true" GridTemplateColumns="minmax(72px, 0.7fr) minmax(160px, 1.7fr) minmax(88px, 1fr) minmax(64px, 0.5fr) minmax(64px, 0.5fr) minmax(72px, 0.6fr) minmax(140px, 1fr) minmax(120px, 0.8fr) minmax(136px, 0.7fr)">
+            <ChildContent>
+                <TemplateColumn Title="@T("deviceList.col.device")">@context.DeviceId</TemplateColumn>
+                <TemplateColumn Title="@T("deviceList.col.type")">@TypeName(context.TypeId)</TemplateColumn>
+                <TemplateColumn Title="@T("deviceList.col.kinds")">@string.Join(", ", context.Kinds.Select(KindName))</TemplateColumn>
+                <TemplateColumn Title="@T("deviceList.col.district")">@(context.DistrictId ?? Fmt.Dash)</TemplateColumn>
+                <TemplateColumn Title="@T("deviceList.col.zone")">@(context.ZoneId ?? Fmt.Dash)</TemplateColumn>
+                <TemplateColumn Title="@T("deviceList.col.section")">@(context.SectionId ?? Fmt.Dash)</TemplateColumn>
+                <TemplateColumn Title="@T("deviceList.col.last")" Align="Align.End">@LastText(context)</TemplateColumn>
+                <TemplateColumn Title="@T("deviceList.col.at")" Class="time">@Fmt.ListTime(context.LastAt, Lang.Current)</TemplateColumn>
+                <TemplateColumn Title="@T("deviceList.col.version")" Align="Align.End">@(context.Version is { } v ? Num((long)v) : Fmt.Dash)</TemplateColumn>
+            </ChildContent>
+            <EmptyContent>
+                <StatePanel Kind="StatePanel.PanelKind.Empty" MessageKey="deviceList.noMatch" />
+            </EmptyContent>
+            <LoadingContent>
+                <StatePanel />
+            </LoadingContent>
+        </FluentDataGrid>
+        <FluentPaginator State="@_pagination">
+            <SummaryTemplate>@Footer</SummaryTemplate>
+            <PaginationTextTemplate>@T("common.range.page", ("page", Num((long)(_pagination.CurrentPageIndex + 1))), ("pages", Num((long)Math.Max(1, (_pagination.LastPageIndex ?? 0) + 1))))</PaginationTextTemplate>
+        </FluentPaginator>
+    </div>
+}
+
+@code {
+    private enum LoadStatus { Loading, Ok, Error }
+
+    private const int PageSize = 20;
+
+    // the type codes of the registry (contract 3.1); the words come from the deviceType.* keys
+    private static readonly string[] TypeIds = ["FM-IN", "PT-IN", "PT-NET"];
+
+    [SupplyParameterFromQuery(Name = "zone")]
+    public string? ZoneParam { get; set; }
+
+    private readonly PaginationState _pagination = new() { ItemsPerPage = PageSize };
+    private GridItemsProvider<DeviceItem>? _provider;
+    private FluentDataGrid<DeviceItem>? _grid;
+    private IReadOnlyList<string> _districts = [];
+    private IReadOnlyList<string> _zones = [];
+    private LoadStatus _status = LoadStatus.Loading;
+    private bool _registryEmpty;
+    private long _total;
+    private string _q = "";
+    private string _district = "";
+    private string _zone = "";
+    private string _type = "";
+
+    private string Footer
+    {
+        get
+        {
+            var first = Math.Min(_total, _pagination.CurrentPageIndex * PageSize + 1);
+            var last = Math.Min(_total, _pagination.CurrentPageIndex * PageSize + PageSize);
+            return T("common.range.shown", ("from", Num(first)), ("to", Num(last)), ("total", Num(_total)));
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _zone = ZoneParam ?? "";
+        _provider = ProvideAsync;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _status = LoadStatus.Loading;
+        try
+        {
+            var places = await Registry.PlacesAsync(CancellationToken.None);
+            _districts = places.Districts;
+            _zones = places.Zones;
+            _registryEmpty = _zones.Count == 0 && _districts.Count == 0;
+            _status = LoadStatus.Ok;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            _status = LoadStatus.Error;
+        }
+    }
+
+    private async ValueTask<GridItemsProviderResult<DeviceItem>> ProvideAsync(GridItemsProviderRequest<DeviceItem> request)
+    {
+        try
+        {
+            var page = await Registry.QueryAsync(_q, _district, _zone, _type, request.StartIndex / PageSize, PageSize, request.CancellationToken);
+            if (_total != page.Total)
+            {
+                // the count in the pager footer is read from the page, so the page renders again on its own
+                _total = page.Total;
+                _ = InvokeAsync(StateHasChanged);
+            }
+            return GridItemsProviderResult.From(page.Items.ToList(), (int)page.Total);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            if (!request.CancellationToken.IsCancellationRequested)
+            {
+                _status = LoadStatus.Error;
+                _ = InvokeAsync(StateHasChanged);
+            }
+            return GridItemsProviderResult.From(new List<DeviceItem>(), 0);
+        }
+    }
+
+    private string TypeName(string? typeId) =>
+        typeId is null ? Fmt.Dash : Lang.Has("deviceType." + typeId) ? T("deviceType." + typeId) : typeId;
+
+    private string KindName(string kind) => Lang.Has("kind." + kind) ? T("kind." + kind) : kind;
+
+    /// <summary>The last value with the unit of the device's measurement kind; a dash while there is no window yet.</summary>
+    private string LastText(DeviceItem d)
+    {
+        if (d.LastValue is not { } value)
+        {
+            return Fmt.Dash;
+        }
+        var unitKey = d.Kinds.FirstOrDefault() switch
+        {
+            "pressure" => "unit.bar",
+            "flow" => "unit.m3h",
+            _ => null
+        };
+        return unitKey is null ? Num(value, 2) : $"{Num(value, 2)} {T(unitKey)}";
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (_pagination.CurrentPageIndex != 0)
+        {
+            await _pagination.SetCurrentPageIndexAsync(0);
+        }
+        else if (_grid is not null)
+        {
+            await _grid.RefreshDataAsync();
+        }
+    }
+}

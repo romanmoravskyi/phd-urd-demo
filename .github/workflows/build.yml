@@ -1,0 +1,38 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  job:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: romanmoravskyi/phd-urd
+          ref: v1.1.0
+          path: phd-urd
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: mvn -B -f phd-urd/pom.xml install -DskipTests
+      - run: mvn -B -f src/job/pom.xml verify
+
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build Demo.slnx
+      - run: dotnet test Demo.slnx --no-build
+      - run: dotnet format Demo.slnx --verify-no-changes --no-restore

@@ -1,0 +1,17 @@
+{
+  "type": "record",
+  "name": "SenMLRecord",
+  "namespace": "org.romanmoravskyi.phd.common.model",
+  "doc": "RFC 8428 SenML record subset. It lives in the common.model namespace so the shared source provider can reach it. vs, vb, vd and ut are omitted upstream because the load generator only emits numeric electricity registers with a pack base time.",
+  "fields": [
+    { "name": "n", "type": ["null", "string"], "default": null, "doc": "Record name, usually an OBIS code." },
+    { "name": "u", "type": ["null", "string"], "default": null, "doc": "RFC 8428 unit." },
+    { "name": "v", "type": ["null", "double"], "default": null, "doc": "Numeric value." },
+    { "name": "s", "type": ["null", "double"], "default": null, "doc": "Sum (cumulative energy)." },
+    { "name": "t", "type": ["null", "double"], "default": null, "doc": "Seconds relative to bt." },
+    { "name": "bn", "type": ["null", "string"], "default": null, "doc": "Base name, supplied on the first record." },
+    { "name": "bt", "type": ["null", "long"], "default": null, "doc": "Base epoch time in seconds, supplied on the first record." },
+    { "name": "bu", "type": ["null", "string"], "default": null, "doc": "Base unit." },
+    { "name": "bver", "type": ["null", "int"], "default": null, "doc": "SenML version, supplied on the first record." }
+  ]
+}

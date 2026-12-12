@@ -1,0 +1,15 @@
+{
+  "docKind" : "zone",
+  "level" : "SUMMARY",
+  "runId" : "run-7",
+  "zoneId" : "017",
+  "districtId" : "02",
+  "changeSeq" : 7,
+  "windowStart" : 60000,
+  "windowEnd" : 120000,
+  "tupleCount" : 16,
+  "summary" : {
+    "zoneMean" : 4.258333333333333,
+    "inletFlow" : 120.5
+  }
+}

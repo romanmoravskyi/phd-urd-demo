@@ -1,0 +1,61 @@
+@inherits LocalizedComponent
+
+@* the 0–1 scale of one control signal with its zones; one of the three places a level code shows *@
+<div class="level-scale@(ChildContent is null ? null : " with-fields")">
+    <span class="scale-label">@Label</span>
+    <div class="scale-body">
+        <div class="scale-bar" role="img" aria-label="@T("settings.level.scaleLabel", ("signal", Label), ("summary", Num(Summary, 2)), ("none", Num(None, 2)))">
+            <span class="zone" data-level="DETAILED" style="@Width(0, Summary)">@ZoneText(Levels.Detailed, Summary)</span>
+            <span class="zone" data-level="SUMMARY" style="@Width(Summary, None)">@ZoneText(Levels.Summary, None - Summary)</span>
+            <span class="zone" data-level="NONE" style="@Width(None, 1)">@ZoneText(Levels.None, 1 - None)</span>
+        </div>
+        <div class="scale-ticks" aria-hidden="true">
+            <span style="left: 0">@Num(0d, 0)</span>
+            <span style="@Left(Summary)">@Num(Summary, 2)</span>
+            <span style="@Left(None)">@Num(None, 2)</span>
+            <span style="left: 100%">@Num(1d, 0)</span>
+        </div>
+    </div>
+    @if (ChildContent is not null)
+    {
+        <div class="scale-fields">@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>The fields of the two thresholds, shown to the right of the bar.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public double ToSummary { get; set; }
+
+    [Parameter]
+    public double ToNone { get; set; }
+
+    // a value being typed may be out of range or out of order: the bar stays drawable
+    private double Summary => Clamp(Math.Min(ToSummary, ToNone));
+
+    private double None => Clamp(Math.Max(ToSummary, ToNone));
+
+    private static double Clamp(double v) => double.IsNaN(v) ? 0 : Math.Clamp(v, 0, 1);
+
+    private static string Pct(double v) => (v * 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string Width(double from, double to) => "width: " + Pct(Math.Max(0, to - from));
+
+    private static string Left(double at) => "left: " + Pct(at);
+
+    // a zone narrower than its code shows no code; the colour still marks it
+    // below the SUMMARY threshold the stream is written at CONTEXT and zones with an anomaly at DETAILED: both codes when wide.
+    // The cut-offs keep a few pixels around the code on the 540 px bar of the Settings card (CONTEXT 48 px, both codes 105 px)
+    internal static string? ZoneText(string level, double width) => level switch
+    {
+        Levels.Detailed => width >= 0.25 ? Levels.Context + " · " + Levels.Detailed : width >= 0.10 ? Levels.Context : null,
+        Levels.Summary => width >= 0.11 ? level : null,
+        _ => width >= 0.09 ? level : null
+    };
+}

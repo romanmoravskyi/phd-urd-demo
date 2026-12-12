@@ -1,0 +1,5 @@
+# demo: the context is src/; the image needs only generator/ and contracts/.
+job
+web
+**/bin
+**/obj

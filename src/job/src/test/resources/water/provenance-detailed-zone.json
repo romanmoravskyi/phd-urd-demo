@@ -1,0 +1,77 @@
+{
+  "docKind" : "zone",
+  "level" : "DETAILED",
+  "runId" : "run-7",
+  "zoneId" : "017",
+  "districtId" : "02",
+  "episodeKey" : "z017-0003",
+  "incidentId" : "inc-z017-0001",
+  "episodeSeq" : 3,
+  "changeSeq" : 7,
+  "windowStart" : 60000,
+  "windowEnd" : 120000,
+  "deviceDocIds" : [ "run-7-z017-0003-F-017-120000", "run-7-z017-0003-P-017-0-120000", "run-7-z017-0003-P-017-1-120000", "run-7-z017-0003-P-017-2-120000", "run-7-z017-0003-P-017-3-120000", "run-7-z017-0003-P-017-4-120000", "run-7-z017-0003-P-017-5-120000", "run-7-z017-0003-P-017-6-120000" ],
+  "readingCount" : 16,
+  "registryVersions" : [ 41, 42 ],
+  "window" : {
+    "zoneMean" : 4.258333333333333,
+    "inletFlow" : 120.5,
+    "sensorsUsable" : 6,
+    "sensorsTotal" : 7,
+    "included" : [ "P-017-0", "P-017-1", "P-017-2", "P-017-3", "P-017-4", "P-017-5" ],
+    "excluded" : [ {
+      "deviceId" : "P-017-6",
+      "reason" : "RANGE"
+    } ]
+  },
+  "metrics" : {
+    "baselineMean" : null,
+    "baselineFlow" : null,
+    "baselineWindows" : 0,
+    "baselineFrozen" : false,
+    "dropPct" : null,
+    "flowRisePct" : null,
+    "median" : 4.2625,
+    "sensorsDropped" : [ ],
+    "deviations" : [ {
+      "deviceId" : "P-017-0",
+      "pct" : -6.0410557184750795
+    }, {
+      "deviceId" : "P-017-1",
+      "pct" : -3.6950146627566136
+    }, {
+      "deviceId" : "P-017-2",
+      "pct" : -0.997067448680341
+    }, {
+      "deviceId" : "P-017-3",
+      "pct" : 0.997067448680341
+    }, {
+      "deviceId" : "P-017-4",
+      "pct" : 3.3431085043988285
+    }, {
+      "deviceId" : "P-017-5",
+      "pct" : 5.806451612903216
+    } ]
+  },
+  "rule" : {
+    "ruleVersion" : 1,
+    "thresholds" : {
+      "dropPct" : 15.0,
+      "sensorDropPct" : 8.0,
+      "minSensorsDropped" : 3,
+      "flowRisePct" : 30.0,
+      "sensorDeviationPct" : 20.0,
+      "consecutiveWindows" : 2,
+      "cleanWindows" : 3,
+      "baselineWindows" : 5,
+      "baselineMinWindows" : 2
+    },
+    "conditionsMet" : [ ],
+    "consecutive" : {
+      "PRESSURE_DROP" : 0,
+      "SENSOR_DEVIATION" : 0
+    },
+    "causes" : [ ]
+  },
+  "suppression" : [ ]
+}

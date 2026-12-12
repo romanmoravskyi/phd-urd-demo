@@ -1,0 +1,217 @@
+@page "/incidents"
+@inherits LocalizedComponent
+@using System.Text.Json
+@using Demo.Web.Incidents
+@inject IncidentStore Store
+@inject IncidentPoller Poller
+@inject UiSession Session
+@inject NavigationManager Nav
+
+@* one table of the incidents of zones, open ones first; refreshed by the incidents event and a slow poll for the running durations; ?zone= keeps one zone *@
+<PageTitle>@T("incidentList.title")</PageTitle>
+<div class="page-head">
+    <h1>@T("incidentList.title")</h1>
+    <div class="filters">
+        <FluentSelect TOption="string" @bind-Value="_status" @bind-Value:after="LoadAsync" aria-label="@T("incidentList.col.state")">
+            <FluentOption Value="">@T("incidentList.filter.all")</FluentOption>
+            <FluentOption Value="OPEN">@T("incidentList.filter.open")</FluentOption>
+            <FluentOption Value="CLOSED">@T("incidentList.filter.closed")</FluentOption>
+        </FluentSelect>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Zone))
+{
+    <div class="filter-row">
+        <span class="chip" data-tone="accent">
+            @T("place.zone", ("zone", Zone.Trim()))
+            <button type="button" class="x" aria-label="@T("common.clearFilter")" title="@T("common.clearFilter")" @onclick="@(() => Nav.NavigateTo("/incidents"))">@("×")</button>
+        </span>
+    </div>
+}
+
+@if (_loadStatus == LoadStatus.Loading)
+{
+    <StatePanel />
+}
+else if (_loadStatus == LoadStatus.Error)
+{
+    <StatePanel Kind="StatePanel.PanelKind.Error" MessageKey="incidentList.unreachable" OnRetry="LoadAsync" />
+}
+else if (_rows.Count == 0)
+{
+    <StatePanel Kind="StatePanel.PanelKind.Empty" MessageKey="@(HasFilter ? "incidentList.noMatch" : "incidentList.empty")" />
+}
+else
+{
+    <div class="card table-card">
+        <table class="plain incidents">
+            <thead>
+                <tr>
+                    <th>@T("incidentList.col.opened")</th>
+                    <th>@T("incidentList.col.place")</th>
+                    <th>@T("incidentList.col.cause")</th>
+                    <th>@T("incidentList.col.state")</th>
+                    <th class="num">@T("incidentList.col.episodes")</th>
+                    <th class="num">@T("incidentList.col.duration")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in _rows)
+                {
+                    <tr data-status="@r.Status">
+                        <td class="time"><a href="/incidents/@Uri.EscapeDataString(r.IncidentId)">@Fmt.ListTime(r.OpenedAt, Lang.Current)</a></td>
+                        <td>
+                            <a href="/devices?zone=@Uri.EscapeDataString(r.ZoneId)">@T("incidentList.zone", ("zone", r.ZoneId))</a>
+                            @if (r.DistrictId is { } d)
+                            {
+                                <span class="muted">@(" · " + T("incidentList.district", ("district", d)))</span>
+                            }
+                        </td>
+                        <td>@Cause(r)</td>
+                        <td>
+                            @if (r.Status == IncidentStatuses.Closed)
+                            {
+                                <span class="chip">@T("incidentList.state.closed")</span>
+                                @if (ClosedBy(r) is { } how)
+                                {
+                                    <span class="muted">@(" " + how)</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="chip" data-tone="accent">@T("incidentList.state.open")</span>
+                            }
+                        </td>
+                        <td class="num">@Num((long)r.Episodes)</td>
+                        <td class="num">@Duration(r)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private enum LoadStatus { Loading, Ready, Error }
+
+    private sealed record Row(string IncidentId, string ZoneId, string? DistrictId, string Status, string? Cause, string? ClosedBy, string? CloseReason, long OpenedAt, long? ClosedAt, int Episodes);
+
+    [SupplyParameterFromQuery(Name = "zone")] private string? Zone { get; set; }
+
+    private LoadStatus _loadStatus = LoadStatus.Loading;
+    private IReadOnlyList<Row> _rows = [];
+    private string _status = "";
+    private string? _loadedZone;
+    private PeriodicTimer? _timer;
+    private readonly CancellationTokenSource _cts = new();
+
+    private bool HasFilter => _status != "" || !string.IsNullOrWhiteSpace(Zone);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // a link to another zone of the same page reloads the table
+        if (_loadedZone is not null && _loadedZone != (Zone ?? ""))
+        {
+            await LoadAsync();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        base.OnInitialized();
+        Listen(e =>
+        {
+            if (e.Name == "incidents")
+            {
+                Session.IncidentsSeen = Poller.Count;
+                _ = InvokeAsync(LoadAsync);
+            }
+        });
+        Session.IncidentsSeen = Poller.Count;
+        await LoadAsync();
+        _ = RefreshLoopAsync();
+    }
+
+    /// <summary>The durations of open incidents run on; the table is read again every few seconds as well.</summary>
+    private async Task RefreshLoopAsync()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await _timer.WaitForNextTickAsync(_cts.Token))
+            {
+                await InvokeAsync(LoadAsync);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _loadedZone = Zone ?? "";
+            var docs = await Store.ListAsync(string.IsNullOrWhiteSpace(Zone) ? null : Zone.Trim(), _status == "" ? null : _status, null, null, _cts.Token);
+            _rows = docs.Select(ToRow).ToList();
+            _loadStatus = LoadStatus.Ready;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            if (_cts.IsCancellationRequested)
+            {
+                return;
+            }
+            _loadStatus = _rows.Count == 0 ? LoadStatus.Error : _loadStatus;
+        }
+        StateHasChanged();
+    }
+
+    private static Row ToRow(JsonElement d) => new(
+        IncidentStore.Str(d, "incidentId") ?? "",
+        IncidentStore.Str(d, "zoneId") ?? "",
+        IncidentStore.Str(d, "districtId"),
+        IncidentStore.Str(d, "status") ?? IncidentStatuses.Open,
+        IncidentStore.Str(d, "cause"),
+        IncidentStore.Str(d, "closedBy"),
+        IncidentStore.Str(d, "closeReason"),
+        IncidentStore.Long(d, "openedAt") ?? 0,
+        IncidentStore.Long(d, "closedAt"),
+        d.TryGetProperty("episodes", out var e) && e.ValueKind == JsonValueKind.Array ? e.GetArrayLength() : 0);
+
+    private string Cause(Row r) => r.Cause is { } c && Lang.Has("incident.cause." + c) ? T("incident.cause." + c) : Fmt.Dash;
+
+    /// <summary>How a closed incident ended, beside its state chip: clean windows, the dispatcher with the reason, a job restart; null when unknown.</summary>
+    private string? ClosedBy(Row r)
+    {
+        if (r.ClosedBy is not { } by || !Lang.Has("incidentList.closedBy." + by))
+        {
+            return null;
+        }
+        var reason = r.CloseReason is { } cr && Lang.Has("incident.closeReason." + cr) ? T("incident.closeReason." + cr) : Fmt.Dash;
+        return T("incidentList.closedBy." + by, ("reason", reason));
+    }
+
+    /// <summary>"4 хв 53 с" with the units written out (a bare "4:53" reads as a clock time); open incidents run to now.</summary>
+    private string Duration(Row r)
+    {
+        var end = r.Status == IncidentStatuses.Closed ? r.ClosedAt : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (end is not { } e || r.OpenedAt <= 0)
+        {
+            return Fmt.Dash;
+        }
+        var span = TimeSpan.FromMilliseconds(Math.Max(0, e - r.OpenedAt));
+        return span.TotalHours >= 1
+            ? T("incidentList.duration.long", ("h", Num((long)span.TotalHours)), ("m", span.Minutes))
+            : T("incidentList.duration", ("m", span.Minutes), ("s", span.Seconds));
+    }
+
+    public override void Dispose()
+    {
+        _cts.Cancel();
+        _timer?.Dispose();
+        base.Dispose();
+    }
+}

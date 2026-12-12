@@ -1,0 +1,60 @@
+@inherits LocalizedComponent
+
+@* the one modal of the app: the title is the question, a body under it, actions at the right (Cancel, then the action);
+   a body of radio labels is laid out as one column of choices; Escape cancels *@
+<div class="scrim" @onclick="@(() => OnCancel.InvokeAsync())"></div>
+<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="@_id" @onkeydown="OnKey">
+    <h2 id="@_id">
+        @Title
+        @if (Help is not null)
+        {
+            <HelpTip Text="@Help" />
+        }
+    </h2>
+    <div class="body">@ChildContent</div>
+    <div class="actions">
+        <FluentButton Appearance="Appearance.Neutral" OnClick="@(() => OnCancel.InvokeAsync())">@T("common.cancel")</FluentButton>
+        <FluentButton Appearance="Appearance.Accent" Class="@(Danger ? "danger" : null)" Loading="@Busy" Disabled="@(!CanConfirm)"
+                      OnClick="@(() => OnConfirm.InvokeAsync())">@ConfirmText</FluentButton>
+    </div>
+</div>
+
+@code {
+    private static int _next;
+
+    private readonly string _id = "confirm-title-" + Interlocked.Increment(ref _next);
+
+    /// <summary>The question, already translated.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>The label of the confirming button, already translated; it repeats the verb of the title.</summary>
+    [Parameter, EditorRequired]
+    public string ConfirmText { get; set; } = "";
+
+    /// <summary>True for an action that cannot be undone: the confirming button is red.</summary>
+    [Parameter]
+    public bool Danger { get; set; }
+
+    /// <summary>An explanation behind a question mark beside the title, already translated; none when null.</summary>
+    [Parameter]
+    public string? Help { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>False keeps the confirming button off (for example until a choice in the body is made).</summary>
+    [Parameter]
+    public bool CanConfirm { get; set; } = true;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" ? OnCancel.InvokeAsync() : Task.CompletedTask;
+}

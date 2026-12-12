@@ -1,0 +1,11 @@
+{
+  "type": "record",
+  "name": "SenMLPack",
+  "namespace": "org.romanmoravskyi.phd.common.model",
+  "doc": "Avro wire envelope for one RFC 8428 SenML pack from a smart meter. Replaces the flat SensorReadingRawData of the earlier jobs (sensorId/timestamp/value) as this pipeline's reading input.",
+  "fields": [
+    { "name": "records", "type": { "type": "array", "items": "SenMLRecord" } },
+    { "name": "meterId", "type": "string", "doc": "Kafka key duplicated for convenient downstream use. Maps to the pipeline's sensorId." },
+    { "name": "packTimestamp", "type": "long", "doc": "Producer wall-clock epoch milliseconds." }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "docKind" : "zone",
+  "level" : "CONTEXT",
+  "runId" : "run-7",
+  "zoneId" : "017",
+  "districtId" : "02",
+  "changeSeq" : 7,
+  "windowStart" : 60000,
+  "windowEnd" : 120000,
+  "tupleCount" : 16,
+  "devices" : [ {
+    "deviceId" : "F-017",
+    "readingCount" : 2,
+    "avg" : 120.5
+  }, {
+    "deviceId" : "P-017-0",
+    "readingCount" : 2,
+    "avg" : 4.005
+  }, {
+    "deviceId" : "P-017-1",
+    "readingCount" : 2,
+    "avg" : 4.1049999999999995
+  }, {
+    "deviceId" : "P-017-2",
+    "readingCount" : 2,
+    "avg" : 4.220000000000001
+  }, {
+    "deviceId" : "P-017-3",
+    "readingCount" : 2,
+    "avg" : 4.305
+  }, {
+    "deviceId" : "P-017-4",
+    "readingCount" : 2,
+    "avg" : 4.405
+  }, {
+    "deviceId" : "P-017-5",
+    "readingCount" : 2,
+    "avg" : 4.51
+  }, {
+    "deviceId" : "P-017-6",
+    "readingCount" : 2,
+    "avg" : null
+  } ],
+  "registryVersions" : [ 41, 42 ],
+  "flagCounts" : {
+    "range" : 3
+  },
+  "window" : {
+    "zoneMean" : 4.258333333333333,
+    "inletFlow" : 120.5,
+    "sensorsUsable" : 6,
+    "sensorsTotal" : 7
+  },
+  "rule" : {
+    "ruleVersion" : 1,
+    "causes" : [ ]
+  },
+  "suppressed" : false
+}

@@ -1,0 +1,184 @@
+#cloud-config
+# Demo machine bootstrap (role: ${role}). Ubuntu 24.04.
+#
+# demo: copied from the aging-study code (see NOTICE): the
+# demo: private-network fix, vm.max_map_count, and the fail-fast bootstrap script with its ready and failed
+# demo: markers are kept. Changed for the demo: markers and log are /var/lib/demo-ready, /var/lib/demo-failed
+# demo: and /var/log/demo-bootstrap.log; no rig SSH key and no hypercare; the service machine also installs
+# demo: PowerShell, the .NET 10 SDK, JDK 17 and Maven (the demo's scripts and web app run there); a worker
+# demo: writes compose.worker.yml and starts its TaskManager at the end of the bootstrap.
+package_update: true
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - chrony
+  - git
+
+write_files:
+  # Private network interface (source, 2026-11-24): on fresh hel1 servers the private NIC (enp7s0) was sometimes
+  # attached after cloud-init rendered the network config, so it stayed DOWN with no 10.0.0.x address. This
+  # file makes systemd-networkd run DHCP on any enp* link, also one that appears later; the bootstrap applies it.
+  - path: /etc/netplan/60-hcloud-private.yaml
+    permissions: "0600"
+    content: |
+      network:
+        version: 2
+        ethernets:
+          hcloud-private:
+            match:
+              name: "enp*"
+            dhcp4: true
+  # OpenSearch refuses to start below this (Docker Desktop sets it already, a plain VM does not).
+  - path: /etc/sysctl.d/90-opensearch.conf
+    content: |
+      vm.max_map_count=262144
+%{ if role == "worker" ~}
+  # demo: the TaskManager of this worker (deploy/multihost/compose.worker.yml) and its addresses.
+  - path: /opt/demo/compose.worker.yml
+    encoding: gz+b64
+    content: ${worker_compose}
+  - path: /opt/demo/.env
+    content: |
+      DEMO_SERVICE_IP=${service_ip}
+      DEMO_WORKER_IP=${private_ip}
+      DEMO_TM_SLOTS=${tm_slots}
+%{ endif ~}
+  # Bootstrap (source, 2026-11-25): runs under set -euo pipefail, waits until DNS resolves after netplan apply,
+  # retries every download with backoff, checks that Docker actually runs, and only then writes
+  # /var/lib/demo-ready. On any failure it writes /var/lib/demo-failed (step and exit code) instead; the full
+  # log is /var/log/demo-bootstrap.log. Terraform template: the script uses no braced shell variables.
+  - path: /usr/local/sbin/demo-bootstrap.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      LOG=/var/log/demo-bootstrap.log
+      READY=/var/lib/demo-ready
+      FAILED=/var/lib/demo-failed
+      exec >>"$LOG" 2>&1
+      rm -f "$READY" "$FAILED"
+      STEP=start
+      log() { echo "demo-bootstrap $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
+      on_exit() {
+        local rc=$?
+        if [ "$rc" -ne 0 ]; then
+          log "FAILED at step '$STEP' (exit $rc); no ready marker"
+          echo "step=$STEP exit=$rc time=$(date -u +%Y-%m-%dT%H:%M:%SZ) log=$LOG" > "$FAILED"
+          echo "demo-bootstrap FAILED at step '$STEP' (exit $rc), see $LOG" > /dev/console || true
+        fi
+      }
+      trap on_exit EXIT
+      # retry <attempts> <command...>: waits 5, 10, 20, 40, 60, 60 ... s between attempts.
+      retry() {
+        local n=$1 i=1 delay=5
+        shift
+        while true; do
+          if "$@"; then return 0; fi
+          if [ "$i" -ge "$n" ]; then log "gave up after $n attempts: $*"; return 1; fi
+          log "attempt $i of $n failed: $*; next in $delay s"
+          sleep "$delay"
+          i=$((i + 1))
+          delay=$((delay * 2))
+          if [ "$delay" -gt 60 ]; then delay=60; fi
+        done
+      }
+      # wait_dns <host> <timeout s>: poll until the name resolves.
+      wait_dns() {
+        local host=$1 deadline=$(($(date +%s) + $2))
+        until getent ahosts "$host" > /dev/null; do
+          if [ "$(date +%s)" -ge "$deadline" ]; then
+            log "DNS: $host does not resolve after $2 s"
+            resolvectl status || true
+            return 1
+          fi
+          sleep 2
+        done
+        log "DNS: $host resolves"
+      }
+%{ if role == "service" ~}
+      IMAGES="confluentinc/cp-zookeeper:7.6.1 confluentinc/cp-kafka:7.6.1 opensearchproject/opensearch:2.15.0 ghcr.io/shopify/toxiproxy:2.9.0 flink:1.19.1-scala_2.12-java17 prom/prometheus:v2.53.1 mcr.microsoft.com/dotnet/sdk:10.0.201 mcr.microsoft.com/dotnet/runtime:10.0.5"
+%{ else ~}
+      IMAGES="flink:1.19.1-scala_2.12-java17"
+%{ endif ~}
+      APT="apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=300"
+      export DEBIAN_FRONTEND=noninteractive
+      log "start (role ${role})"
+
+      STEP=netplan-apply
+      netplan apply
+      STEP=wait-network
+      /usr/lib/systemd/systemd-networkd-wait-online --any --timeout=120 || log "networkd-wait-online timed out; the DNS check decides"
+      STEP=wait-private-ip
+      deadline=$(($(date +%s) + 180))
+      until ip -4 addr show | grep -q "inet ${private_ip}/"; do
+        if [ "$(date +%s)" -ge "$deadline" ]; then log "private address ${private_ip} not up after 180 s"; ip -4 addr show; exit 1; fi
+        sleep 2; netplan apply || true
+      done
+      STEP=wait-dns
+      wait_dns download.docker.com 300
+      wait_dns archive.ubuntu.com 120
+
+      STEP=apt-base
+      retry 6 $APT update
+      retry 6 $APT install -y ca-certificates curl gnupg chrony git
+
+      STEP=docker-repo
+      install -m 0755 -d /etc/apt/keyrings
+      retry 6 curl -fsSL --connect-timeout 20 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+      chmod a+r /etc/apt/keyrings/docker.asc
+      . /etc/os-release
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
+      STEP=docker-install
+      retry 6 $APT update
+      retry 6 $APT install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+      STEP=services
+      systemctl enable --now docker chrony
+%{ if role == "service" ~}
+
+      # demo: the tools the demo's scripts and web app need: PowerShell 7 (Microsoft's package feed), the
+      # demo: .NET 10 SDK (dotnet-install, global.json pins 10.0.100 with latestFeature), JDK 17 and Maven.
+      STEP=powershell
+      retry 6 curl -fsSL --connect-timeout 20 https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb -o /tmp/packages-microsoft-prod.deb
+      dpkg -i /tmp/packages-microsoft-prod.deb
+      retry 6 $APT update
+      retry 6 $APT install -y powershell openjdk-17-jdk-headless maven
+      STEP=dotnet
+      retry 6 curl -fsSL --connect-timeout 20 https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+      retry 3 bash /tmp/dotnet-install.sh --channel 10.0 --install-dir /usr/share/dotnet
+      ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
+      echo 'export DOTNET_ROOT=/usr/share/dotnet' > /etc/profile.d/dotnet.sh
+%{ endif ~}
+
+      # Pre-pull the images of this role so the first start does not wait on the registry.
+      STEP=image-pull
+      for image in $IMAGES; do
+        retry 6 docker pull "$image"
+      done
+
+      STEP=verify
+      docker info --format 'docker {{.ServerVersion}}, {{.NCPU}} CPU'
+      docker compose version
+      systemctl is-active docker chrony
+%{ if role == "service" ~}
+      pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+      dotnet --version
+      java -version
+      mvn -v | head -1
+%{ endif ~}
+%{ if role == "worker" ~}
+
+      # demo: start the TaskManager; it registers with the JobManager on ${service_ip} once that runs and
+      # demo: restarts by itself (restart: unless-stopped) while the JobManager is down.
+      STEP=taskmanager
+      docker compose -f /opt/demo/compose.worker.yml --env-file /opt/demo/.env up -d
+%{ endif ~}
+
+      STEP=done
+      touch "$READY"
+      log "ready: $READY written"
+
+runcmd:
+  - sysctl --system
+  # Everything that needs the network, and the ready marker, in one fail-fast script (see its header).
+  - [bash, /usr/local/sbin/demo-bootstrap.sh]

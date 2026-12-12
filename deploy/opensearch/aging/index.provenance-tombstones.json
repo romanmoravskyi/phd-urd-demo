@@ -1,0 +1,24 @@
+{
+  "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+  "mappings": {
+    "_meta": { "source": "Aging-study code, tombstone mapping of the aging experiment (see NOTICE). Demo change: number_of_shards 1 as in the demo templates; fields of the deletion record of the water-network demo, _id = episodeKey." },
+    "dynamic": false,
+    "properties": {
+      "sourceIndex": { "type": "keyword" },
+      "episodeKey": { "type": "keyword" },
+      "zoneId": { "type": "keyword" },
+      "episodeSeq": { "type": "integer" },
+      "incidentId": { "type": "keyword" },
+      "closedBy": { "type": "keyword" },
+      "closedByLevel": { "type": "keyword" },
+      "closeReason": { "type": "keyword" },
+      "firstWindowStart": { "type": "date", "format": "epoch_millis" },
+      "lastWindowEnd": { "type": "date", "format": "epoch_millis" },
+      "docs": { "type": "integer" },
+      "deletedBy": { "type": "keyword" },
+      "stageAtDelete": { "type": "keyword" },
+      "deletedAt": { "type": "date", "format": "epoch_millis" },
+      "ladderPath": { "type": "keyword" }
+    }
+  }
+}

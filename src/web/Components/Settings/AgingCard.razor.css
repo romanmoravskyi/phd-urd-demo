@@ -1,0 +1,3 @@
+/* the card of the staged detail reduction: the three steps (each label carries its code D1 to D3), then the
+   next-step button and the result line under it. The action row and the result line are the shared ones of app.css. */
+.stage-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }

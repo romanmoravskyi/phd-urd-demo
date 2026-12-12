@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (gitignored). The API token never goes here: see Set-HcloudToken.ps1.
+ssh_key_name = "my-key"             # an SSH key already in the Hetzner project
+admin_cidrs  = ["203.0.113.7/32"]   # your public IP
+
+# Defaults, shown for reference:
+# location     = "hel1"
+# worker_count = 2          # 1, 2 or 3 TaskManager machines; the job's 8 slots are split between them
+# worker_type  = "cx33"
+# service_type = "cx43"

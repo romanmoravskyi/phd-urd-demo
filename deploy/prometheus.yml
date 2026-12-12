@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: 'flink'
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          # demo: demo- container names instead of those of the source compose file.
+          - demo-flink-jobmanager:9249
+          - demo-flink-taskmanager:9250

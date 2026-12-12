@@ -1,0 +1,19 @@
+bin/
+obj/
+target/
+.vs/
+.idea/
+data/snapshot/
+*.user
+dependency-reduced-pom.xml
+# Avro Maven output for the imported SenML schemas; generated during package (as in the source).
+src/job/src/main/java/org/romanmoravskyi/phd/common/model/SenMLPack.java
+src/job/src/main/java/org/romanmoravskyi/phd/common/model/SenMLRecord.java
+.vscode/
+.env
+.env.*
+TestResults/
+*.log
+
+# The compose file of the demo on several machines, rendered on the service machine by Deploy-Demo.ps1.
+deploy/multihost/compose.rendered.yml

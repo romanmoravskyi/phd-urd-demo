@@ -1,0 +1,48 @@
+/* the level form: mode tiles, scales with their two fields, the advanced fold, the action row.
+   Inputs, selects, field labels, errors, chevrons, link buttons and the result line are the shared ones of app.css. */
+.mode-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mode-tile {
+  display: flex; align-items: center; gap: 8px; padding: 12px 16px; box-sizing: border-box;
+  background: var(--surface); color: var(--text); border: 1px solid var(--stroke); border-radius: 4px; font: inherit; text-align: left; cursor: pointer;
+}
+.mode-tile:hover { background: var(--surface-hover); }
+.mode-tile.on { border: 2px solid var(--accent); padding: 11px 15px; background: var(--accent-soft); }
+.mode-tile:disabled { cursor: default; }
+.mode-tile:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.radio { flex: none; width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--text-2); background: var(--surface); }
+.mode-tile.on .radio { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+.tile-title { display: block; font-weight: 600; }
+.fields { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-top: 16px; }
+.schedule { width: auto; min-width: 520px; margin-top: 16px; }
+.schedule td { padding-top: 4px; padding-bottom: 4px; }
+.schedule .x { width: 32px; text-align: right; }
+.unit-input { position: relative; display: inline-flex; align-items: center; }
+.unit-input .input { width: 112px; padding-right: 32px; }
+.unit { position: absolute; right: 8px; font-size: 13px; line-height: 18px; color: var(--text-2); pointer-events: none; }
+.level-select { position: relative; display: inline-block; }
+.level-select::before { content: ""; position: absolute; left: 12px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--lvl-unknown-dot); pointer-events: none; }
+.level-select[data-level="DETAILED"]::before { background: var(--lvl-detailed-dot); }
+.level-select[data-level="SUMMARY"]::before { background: var(--lvl-summary-dot); }
+.level-select[data-level="NONE"]::before { background: var(--lvl-none-dot); }
+.level-select .select { width: 192px; padding-left: 28px; }
+.icon-btn { padding: 8px; background: none; border: 0; border-radius: 4px; cursor: pointer; line-height: 0; }
+.icon-btn:hover { background: var(--surface-hover); }
+.icon-btn svg { width: 16px; height: 16px; fill: var(--text-2); }
+.schedule + .link-btn { margin-top: 8px; }
+.schedule-preview { display: flex; height: 8px; max-width: 520px; margin-top: 12px; border-radius: 2px; overflow: hidden; background: var(--stroke-subtle); }
+.schedule-preview span { flex: none; }
+.schedule-preview span[data-level="DETAILED"] { background: var(--lvl-detailed-dot); }
+.schedule-preview span[data-level="SUMMARY"] { background: var(--lvl-summary-dot); }
+.schedule-preview span[data-level="NONE"] { background: var(--lvl-none-dot); }
+.schedule-preview + .caption { margin: 8px 0 0; }
+.advanced { margin-top: 16px; padding: 4px 0; border-top: 1px solid var(--stroke); border-bottom: 1px solid var(--stroke); }
+.advanced-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 0; background: none; border: 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.advanced-head .muted { font-size: 14px; }
+.advanced .fields { margin: 4px 0 12px; }
+.zone-block { margin-top: 24px; }
+.zone-title { margin: 0; }
+.zone-block .fields { margin-top: 12px; }
+@media (max-width: 800px) {
+  .mode-tiles { grid-template-columns: 1fr; }
+  .schedule { min-width: 0; }
+}

@@ -1,0 +1,11 @@
+@page "/control"
+@inherits LocalizedComponent
+@using Demo.Web.Components.Settings
+
+@* the presenter's page: no menu item, opened by its address; the stand card is the only place with demo wording (control.*) *@
+<PageTitle>@T("control.title")</PageTitle>
+<div class="page-head"><h1>@T("control.title")</h1></div>
+
+<section class="card narrow" id="stand">
+    <StandCard />
+</section>

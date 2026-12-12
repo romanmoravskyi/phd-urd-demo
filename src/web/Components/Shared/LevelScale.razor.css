@@ -1,0 +1,21 @@
+/* one control signal on a 0–1 bar: three zones in the level colours, ticks at 0, the two thresholds and 1 */
+.level-scale { display: grid; grid-template-columns: 134px minmax(0, 1fr); align-items: start; margin: 16px 0 0; }
+/* with the two threshold fields at the right: the bar sits level with the inputs, under the field labels */
+.level-scale.with-fields { grid-template-columns: 134px minmax(0, 1fr) auto; column-gap: 16px; }
+.with-fields .scale-label, .with-fields .scale-body { padding-top: 20px; }
+.with-fields .scale-label, .with-fields .scale-bar { height: 32px; line-height: 32px; }
+.scale-fields { display: flex; gap: 12px; }
+.scale-label { line-height: 28px; }
+.scale-bar { display: flex; height: 28px; border-radius: 2px; overflow: hidden; }
+.zone { display: flex; align-items: center; justify-content: center; flex: none; overflow: hidden; white-space: nowrap; font-size: 12px; font-weight: 600; }
+.zone[data-level="DETAILED"] { background: var(--lvl-detailed-bg); color: var(--lvl-detailed); }
+.zone[data-level="SUMMARY"] { background: var(--lvl-summary-bg); color: var(--lvl-summary); }
+.zone[data-level="NONE"] { background: var(--lvl-none-bg); color: var(--lvl-none); }
+.scale-ticks { position: relative; height: 20px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.scale-ticks span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+.scale-ticks span:first-child { transform: none; }
+.scale-ticks span:last-child { transform: translateX(-100%); }
+@media (max-width: 800px) {
+  .level-scale, .level-scale.with-fields { grid-template-columns: 1fr; }
+  .with-fields .scale-label, .with-fields .scale-body { padding-top: 0; }
+}

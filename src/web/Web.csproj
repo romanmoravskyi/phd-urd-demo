@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>Demo.Web</AssemblyName>
+    <RootNamespace>Demo.Web</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Runtime packages: the Kafka client, the OpenAPI document generator, and the Fluent UI Blazor components. -->
+    <PackageReference Include="Confluent.Kafka" Version="2.5.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="4.14.5" />
+    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components.Icons" Version="4.14.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\contracts\Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The two translation files travel with the binaries; every visible string comes from them (rule 4). -->
+    <Content Update="I18n\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Demo.Web.Tests" />
+  </ItemGroup>
+</Project>

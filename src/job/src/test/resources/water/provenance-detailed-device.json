@@ -1,0 +1,80 @@
+{
+  "docKind" : "device",
+  "level" : "DETAILED",
+  "runId" : "run-7",
+  "zoneId" : "017",
+  "districtId" : "02",
+  "episodeKey" : "z017-0003",
+  "incidentId" : "inc-z017-0001",
+  "deviceId" : "P-017-2",
+  "typeId" : "PT-NET",
+  "kind" : "pressure",
+  "unit" : "bar",
+  "episodeSeq" : 3,
+  "readingCount" : 2,
+  "usedCount" : 2,
+  "changeSeq" : 7,
+  "windowStart" : 60000,
+  "windowEnd" : 120000,
+  "avg" : 4.220000000000001,
+  "min" : 4.2,
+  "max" : 4.24,
+  "registryVersions" : [ {
+    "version" : 41,
+    "validFrom" : 1000,
+    "sectionId" : "017-1",
+    "serialNumber" : "SN-P-017-2",
+    "calibrationOffset" : 0.0
+  }, {
+    "version" : 42,
+    "validFrom" : 90000,
+    "sectionId" : "017-1",
+    "serialNumber" : "SN-P-017-2",
+    "calibrationOffset" : 0.03
+  } ],
+  "provenance" : {
+    "readings" : [ {
+      "uid" : 62463310,
+      "packId" : "P-017-2/61000",
+      "packIndex" : 0,
+      "timestamp" : 61000,
+      "receivedAt" : 61040,
+      "rawValue" : 420000.0,
+      "rawUnit" : "Pa",
+      "factor" : 1.0E-5,
+      "convertedValue" : 4.2,
+      "calibrationOffset" : 0.0,
+      "value" : 4.2,
+      "registryVersion" : 41,
+      "registryValidFrom" : 1000,
+      "sectionId" : "017-1",
+      "checks" : {
+        "range" : "PASS"
+      },
+      "flag" : "OK",
+      "inZoneMean" : true,
+      "excludedReason" : null
+    }, {
+      "uid" : 64511310,
+      "packId" : "P-017-2/61000",
+      "packIndex" : 1,
+      "timestamp" : 63000,
+      "receivedAt" : 63040,
+      "rawValue" : 421000.0,
+      "rawUnit" : "Pa",
+      "factor" : 1.0E-5,
+      "convertedValue" : 4.21,
+      "calibrationOffset" : 0.03,
+      "value" : 4.24,
+      "registryVersion" : 42,
+      "registryValidFrom" : 90000,
+      "sectionId" : "017-1",
+      "checks" : {
+        "range" : "PASS"
+      },
+      "flag" : "OK",
+      "inZoneMean" : true,
+      "excludedReason" : null
+    } ]
+  }
+}

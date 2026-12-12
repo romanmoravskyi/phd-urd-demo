@@ -1,0 +1,51 @@
+/* the Storage table: the ladder of four bars shows the storage stage; a job restart reads grey. */
+.episodes .restart { color: var(--text-2); }
+.ladder { display: inline-flex; gap: 4px; margin-right: 8px; vertical-align: middle; }
+.ladder span { width: 12px; height: 4px; border-radius: 2px; background: var(--stroke); }
+.ladder span.on { background: var(--accent-text); }
+.toast {
+  position: fixed; right: 24px; bottom: 24px; z-index: 25; width: min(432px, calc(100vw - 48px)); box-sizing: border-box;
+  padding: 12px 16px; background: var(--surface); color: var(--text); border-radius: 4px; box-shadow: var(--shadow-menu);
+  border-left: 4px solid var(--accent);
+}
+.toast[data-state="done"] { border-left-color: var(--lvl-detailed-dot); }
+.toast[data-state="error"] { border-left-color: var(--lvl-none-dot); }
+.toast p { margin: 0; }
+.toast-title { font-weight: 600; }
+.toast-text { margin-top: 4px !important; font-size: 13px; line-height: 18px; color: var(--text-2); }
+/* The table fits its card down to 720 px without sideways scroll. The episode cell carries the full index name on a
+   second line (the proof that each episode has its own index), the period cell the closing reason. Up to 1320 px
+   records and size share one cell of two lines, Export stands above Delete, and the stage text may wrap. Up to 1000 px
+   every text cell wraps, the index name breaks before its episode part, and the note of what step D1 did not carry
+   over is left to the Settings aging card. */
+.episodes td.episode .index, .episodes td.time .closed { display: block; margin-top: 2px; color: var(--text-2); }
+.episodes td.episode .index { white-space: nowrap; }
+.episodes td.time .closed { font-size: 13px; line-height: 18px; white-space: normal; }
+.episodes .both { display: none; }
+.episodes .both span { display: block; }
+@media (max-width: 1320px) {
+    .episodes .docs, .episodes .size { display: none; }
+    .episodes .both { display: table-cell; }
+    .episodes td.stage { white-space: normal; min-width: 11em; }
+}
+@media (max-width: 1000px) {
+    table.plain.nowrap.episodes td:not(.num):not(.act) { white-space: normal; }
+    .episodes td.episode .index span { display: block; }
+    .episodes td .docs-note { display: none; }
+    .episodes td.stage { min-width: 9.5em; }
+    table.plain.episodes th, table.plain.episodes td { padding-left: 8px; padding-right: 8px; }
+    .episodes td.act .dl { padding: 0 8px; }
+}
+/* the Export link: looks like an outline button; the disabled state is a span */
+.episodes td.act .dl { display: inline-flex; align-items: center; box-sizing: border-box; height: 32px; padding: 0 12px; margin-right: 8px;
+  border: 1px solid var(--stroke); border-radius: 4px; color: var(--text); background: transparent; text-decoration: none; vertical-align: middle; }
+.episodes td.act a.dl:hover { background: var(--surface-hover); }
+.episodes td.act span.dl { opacity: 0.4; cursor: not-allowed; }
+@media (max-width: 1320px) {
+    .episodes td.act .dl { display: flex; justify-content: center; margin: 0 0 4px; }
+    .episodes td.act ::deep fluent-button { display: flex; }
+}
+/* the sealing check: a muted line under the state; it breaks only between its parts */
+.episodes .seal-check { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--text-2); white-space: normal; max-width: 26em; }
+/* what step D1 did not carry over: a muted line under the record count of a summarised episode, wrapped to the column */
+.episodes .docs-note { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--text-2); white-space: normal; min-width: 8em; max-width: 13em; margin-left: auto; }

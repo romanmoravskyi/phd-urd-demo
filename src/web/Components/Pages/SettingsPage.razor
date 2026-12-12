@@ -1,0 +1,123 @@
+@page "/settings"
+@inherits LocalizedComponent
+@using Demo.Web.Components.Settings
+@using Demo.Web.Settings
+@inject LevelSettingsStore Store
+@inject NavigationManager Nav
+
+@* three cards, top to bottom: detail level, index sealing (a heading and a link, no fields), aging; the stand has its own page, /control *@
+<PageTitle>@T("settings.title")</PageTitle>
+<div class="page-head"><h1>@T("settings.title")</h1></div>
+
+<section class="card narrow fold" id="level">
+    <div class="card-head" @onclick="@(() => Toggle(LevelCardId))">
+        <h2>
+            <button type="button" class="fold-head" aria-expanded="@Expanded(LevelCardId)" aria-controls="level-body">@T("settings.level.title")</button>
+            <HelpTip Text="@LevelHelp" />
+        </h2>
+        @if (!_open.Contains(LevelCardId))
+        {
+            <span class="fold-sum">@LevelSummary</span>
+        }
+        <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.3 10.7 8 6 12.7l-.7-.7L9.3 8 5.3 4z" /></svg>
+    </div>
+    @if (_open.Contains(LevelCardId))
+    {
+        <div id="level-body"><LevelCard Applied="Reload" /></div>
+    }
+</section>
+
+<section class="card narrow" id="seal">
+    <div class="card-head seal-head">
+        <h2>@T("settings.seal.title")<HelpTip Text="@T("settings.seal.help")" /></h2>
+        <a href="/storage">@T("settings.seal.link")</a>
+    </div>
+</section>
+
+<section class="card narrow fold" id="aging">
+    <div class="card-head" @onclick="@(() => Toggle(AgingCardId))">
+        <h2>
+            <button type="button" class="fold-head" aria-expanded="@Expanded(AgingCardId)" aria-controls="aging-body">@T("settings.aging.title")</button>
+            <HelpTip Text="@T("settings.aging.help")" />
+        </h2>
+        <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.3 10.7 8 6 12.7l-.7-.7L9.3 8 5.3 4z" /></svg>
+    </div>
+    @if (_open.Contains(AgingCardId))
+    {
+        <div id="aging-body"><AgingCard /></div>
+    }
+</section>
+
+@code {
+    private const string LevelCardId = "level";
+    private const string AgingCardId = "aging";
+
+    private readonly HashSet<string> _open = [LevelCardId, AgingCardId];
+    private LevelSettings _settings = LevelSettings.Default;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _settings = Store.Current;
+        OpenFromAnchor(Nav.Uri);
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    private void OpenFromAnchor(string uri)
+    {
+        if (uri.EndsWith("#" + AgingCardId, StringComparison.OrdinalIgnoreCase))
+        {
+            // a link to the next-stage button: the level card folds so the aging card is near the top
+            _open.Remove(LevelCardId);
+            _open.Add(AgingCardId);
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(() =>
+    {
+        OpenFromAnchor(e.Location);
+        StateHasChanged();
+    });
+
+    private string Expanded(string id) => _open.Contains(id) ? "true" : "false";
+
+    private void Toggle(string id)
+    {
+        if (!_open.Remove(id))
+        {
+            _open.Add(id);
+        }
+        if (id == LevelCardId)
+        {
+            _settings = Store.Current;
+        }
+    }
+
+    private void Reload() => _settings = Store.Current;
+
+    // a job submitted with other values than the file: the form starts from the job's, and the tip says so
+    private string LevelHelp => Store.RunningDiffersFromFile
+        ? T("settings.level.help") + "\n" + T("settings.level.help.running")
+        : T("settings.level.help");
+
+    /// <summary>The folded level card's one line: the mode and its thresholds, or the number of schedule steps.</summary>
+    private string LevelSummary
+    {
+        get
+        {
+            var mode = T("overview.mode." + _settings.Mode);
+            var zones = TCount("settings.level.summary.zones", _settings.Zones.MaxDetailed, ("n", _settings.Zones.MaxDetailed));
+            if (_settings.ThresholdsFor(_settings.Mode) is { } pair)
+            {
+                return T("settings.level.summary.thresholds", ("mode", mode), ("summary", Num(pair.ToSummary, 2)), ("none", Num(pair.ToNone, 2))) + " · " + zones;
+            }
+            return TCount("settings.level.summary.steps", _settings.Schedule.Count, ("mode", mode), ("n", _settings.Schedule.Count)) + " · " + zones;
+        }
+    }
+
+    public override void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        base.Dispose();
+    }
+}

@@ -1,0 +1,57 @@
+{
+  "index_patterns": ["provenance-detailed-ep-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "5s"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "docKind":      { "type": "keyword" },
+        "level":        { "type": "keyword" },
+        "runId":        { "type": "keyword" },
+        "zoneId":       { "type": "keyword" },
+        "districtId":   { "type": "keyword" },
+        "episodeKey":   { "type": "keyword" },
+        "incidentId":   { "type": "keyword" },
+        "deviceId":     { "type": "keyword" },
+        "typeId":       { "type": "keyword" },
+        "kind":         { "type": "keyword" },
+        "unit":         { "type": "keyword" },
+        "episodeSeq":   { "type": "integer" },
+        "readingCount": { "type": "integer" },
+        "usedCount":    { "type": "integer" },
+        "changeSeq":    { "type": "long" },
+        "windowStart":  { "type": "date", "format": "epoch_millis" },
+        "windowEnd":    { "type": "date", "format": "epoch_millis" },
+        "avg":          { "type": "double" },
+        "min":          { "type": "double" },
+        "max":          { "type": "double" },
+        "provenance": {
+          "properties": {
+            "readings": {
+              "properties": {
+                "uid":               { "type": "long" },
+                "packId":            { "type": "keyword" },
+                "timestamp":         { "type": "date", "format": "epoch_millis" },
+                "rawValue":          { "type": "double" },
+                "value":             { "type": "double" },
+                "registryVersion":   { "type": "integer" },
+                "sectionId":         { "type": "keyword" },
+                "flag":              { "type": "keyword" },
+                "inZoneMean":        { "type": "boolean" },
+                "excludedReason":    { "type": "keyword" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Water demo: DETAILED provenance documents of one zone episode (contract 7.1 device documents, 7.2 zone documents), one index per episode, provenance-detailed-ep-z017-0003. No rollover alias: the job writes by index name. Fields not listed here stay in _source only. Timestamps are epoch millis."
+  }
+}

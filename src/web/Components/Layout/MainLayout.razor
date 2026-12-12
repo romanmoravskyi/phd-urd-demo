@@ -1,0 +1,89 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject LangState Lang
+@inject EventHub Hub
+@using Demo.Web.Components.Pages
+@inject LevelLog LevelLog
+@inject ZoneLevelLog ZoneLog
+@inject Demo.Web.Incidents.IncidentPoller Incidents
+@inject UiSession Session
+@inject ProfileState Profile
+@inject NavigationManager Nav
+
+<FluentDesignTheme @bind-Mode="Profile.Theme" StorageName="demo-theme" />
+<a class="skip-link" href="@SkipHref">@Lang.T("common.skipToContent")</a>
+<header class="topbar">
+    <a class="brand" href="/">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 1.5S3.5 6.8 3.5 10a4.5 4.5 0 0 0 9 0C12.5 6.8 8 1.5 8 1.5z" /></svg></span>
+        <span class="brand-name">@Lang.T("app.name")</span>
+    </a>
+    <nav class="mainnav" aria-label="@Lang.T("nav.label")">
+        @foreach (var (key, href) in NavItems)
+        {
+            var active = IsActive(href);
+            <a href="@href" class="@(active ? "active" : null)" aria-current="@(active ? "page" : null)">
+                @Lang.T("nav." + key)
+                @if (key == "incidents" && Unread > 0 && !active)
+                {
+                    <span class="count" title="@Lang.TCount("nav.unread", Unread, ("n", Fmt.Int(Unread, Lang.Current)))">@Fmt.Badge(Unread, Lang.Current)</span>
+                }
+            </a>
+        }
+    </nav>
+    <a class="level-link" href="/"><LevelBadge Level="@OverviewPage.StreamLevel(ZoneLog, LevelLog)" WithKey="true" /></a>
+    <ProfileMenu />
+</header>
+<main id="main" class="page" tabindex="-1">
+    @Body
+</main>
+
+@code {
+    private static readonly (string Key, string Href)[] NavItems =
+    [
+        ("overview", "/"), ("devices", "/devices"), ("incidents", "/incidents"), ("storage", "/storage"), ("settings", "/settings")
+    ];
+
+    private IDisposable? _sub;
+
+    private int Unread => Math.Max(0, Incidents.Count - Session.IncidentsSeen);
+
+    // the skip link keeps the current path so Blazor's router does not leave the page (base href is "/")
+    private string SkipHref => Nav.ToBaseRelativePath(Nav.Uri).Split('#')[0] + "#main";
+
+    protected override void OnInitialized()
+    {
+        Lang.Changed += Rerender;
+        Profile.Changed += Rerender;
+        Nav.LocationChanged += OnLocation;
+        _sub = Hub.Subscribe(e =>
+        {
+            if (e.Name is "level" or "incidents" or "zone")
+            {
+                Rerender();
+            }
+        });
+    }
+
+    private bool IsActive(string href)
+    {
+        var path = "/" + Nav.ToBaseRelativePath(Nav.Uri).TrimStart('/');
+        var cut = path.IndexOfAny(['?', '#']);
+        if (cut >= 0)
+        {
+            path = path[..cut];
+        }
+        return href == "/" ? path == "/" : path == href || path.StartsWith(href + "/", StringComparison.Ordinal);
+    }
+
+    private void OnLocation(object? sender, LocationChangedEventArgs e) => Rerender();
+
+    private void Rerender() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Lang.Changed -= Rerender;
+        Profile.Changed -= Rerender;
+        Nav.LocationChanged -= OnLocation;
+        _sub?.Dispose();
+    }
+}

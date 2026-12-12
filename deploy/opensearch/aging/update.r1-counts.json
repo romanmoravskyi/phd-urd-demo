@@ -1,0 +1,7 @@
+{
+  "script": {
+    "lang": "painless",
+    "source": "for (String f : params.longFields) { def v = ctx._source[f]; if (v != null) { double d = ((Number) v).doubleValue(); if (Double.isNaN(d) || Double.isInfinite(d)) { ctx._source.remove(f); } else { ctx._source[f] = ((Number) v).longValue(); } } }",
+    "params": { "longFields": [ "episodeSeq", "windowCount", "readingCount", "windowStart", "windowEnd", "minReadingTimestamp", "maxReadingTimestamp" ] }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "transform": {
+    "enabled": true,
+    "continuous": false,
+    "schedule": { "interval": { "period": 1, "unit": "Minutes", "start_time": 0 } },
+    "description": "Demo history R1 (DETAILED to SUMMARY), one-shot. Groups and aggregations copied from the aging experiment of the aging-study code (ism_transform of rung R1, see NOTICE). Demo change: groups zoneId, episodeSeq, deviceId and windowStart (one summary document per device and window, as the summary state keeps the window bounds) instead of alert, meter and shared block; windowCount added, so R2 can total the windows; the selection takes only documents with a deviceId, so the zone documents (no device, no readings) fall out instead of forming a group whose minimum and maximum are infinite.",
+    "source_index": "__SOURCE_INDEX__",
+    "target_index": "__TARGET_INDEX__",
+    "data_selection_query": { "exists": { "field": "deviceId" } },
+    "page_size": 1000,
+    "groups": [
+      { "terms": { "source_field": "zoneId", "target_field": "zoneId" } },
+      { "terms": { "source_field": "episodeSeq", "target_field": "episodeSeq" } },
+      { "terms": { "source_field": "deviceId", "target_field": "deviceId" } },
+      { "terms": { "source_field": "windowStart", "target_field": "windowStart" } }
+    ],
+    "aggregations": {
+      "windowCount": { "value_count": { "field": "windowEnd" } },
+      "readingCount": { "value_count": { "field": "provenance.readings.uid" } },
+      "minReadingTimestamp": { "min": { "field": "provenance.readings.timestamp" } },
+      "maxReadingTimestamp": { "max": { "field": "provenance.readings.timestamp" } },
+      "minReadingValue": { "min": { "field": "provenance.readings.value" } },
+      "maxReadingValue": { "max": { "field": "provenance.readings.value" } },
+      "windowEnd": { "max": { "field": "windowEnd" } }
+    }
+  }
+}

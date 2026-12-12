@@ -1,0 +1,122 @@
+@inherits LocalizedComponent
+@using Demo.Web.I18n
+@using Demo.Web.Storage
+@inject AgingRunner Runner
+@inject Microsoft.Extensions.Options.IOptions<Demo.Web.DemoOptions> Options
+
+@* the body of the «Поетапне зниження деталізації» card: the three steps by name and the button that runs the next step now *@
+<div class="aging">
+    <ol class="stage-list">
+        @for (var i = 1; i <= 3; i++)
+        {
+            <li>@T("settings.aging.stage.R" + i)<span class="muted"> · @T("settings.aging.stage.age", ("age", AgeOf(i)))</span></li>
+        }
+    </ol>
+    <p class="form-msg">@T("settings.aging.manual")</p>
+    <div class="actions-row">
+        <FluentButton Appearance="Appearance.Accent" Disabled="@Runner.Running" OnClick="RunAsync">@T("settings.aging.run")</FluentButton>
+    </div>
+    @if (Runner.Running)
+    {
+        <p class="form-msg" role="status">@T("settings.aging.running", ("done", Runner.Progress.Done), ("total", Runner.Progress.Total))</p>
+    }
+    else if (_busy)
+    {
+        <p class="form-msg" role="status">@T("settings.aging.busy")</p>
+    }
+    else if (Runner.Last is { } r)
+    {
+        var failed = r.Items.Any(x => !x.Ok);
+        <p class="form-msg" data-state="@(failed ? "error" : "done")" role="status">
+            @ResultLine(r, failed)
+            @if (r.Items.Count > 0 || r.AlreadyDeleted.Count > 0)
+            {
+                <span> </span>
+                <a href="/storage">@T("settings.aging.open")</a>
+            }
+        </p>
+    }
+</div>
+
+@code {
+    private bool _busy;
+    // the stage ages of the rules file, read once when the page opens (the card redraws on every progress event of a step)
+    private Demo.Web.SystemView.PolicyView? _policy;
+
+    /// <summary>The age of step i from the rules file; the dash when the file is missing or unreadable.</summary>
+    private string AgeOf(int i)
+    {
+        var age = _policy is { Found: true, Placeholder: false } p && i <= p.Stages.Count ? p.Stages[i - 1].Age : null;
+        return Fmt.Age(age, code => T("unit." + code), Lang.Current);
+    }
+
+    /// <summary>
+    /// The zone-level records step D1 did not carry over and the records before it, both summed over every episode the
+    /// step took from detailed to summarised; zero when there are none.
+    /// </summary>
+    public static (long N, long Total) ZoneDocs(AgingResult r)
+    {
+        var d1 = r.Items.Where(x => x is { Ok: true, FromStage: EpisodeStages.Detailed, ToStage: EpisodeStages.Summary }).ToList();
+        return (d1.Sum(x => x.ZoneDocs), d1.Sum(x => x.DocsBefore));
+    }
+
+    /// <summary>
+    /// The step in one line: when it finished, how many episodes moved, how many stayed on their stage, which were
+    /// already deleted. Storage highlights the rows the step changed, so the line names no episode it moved.
+    /// </summary>
+    private string ResultLine(AgingResult r, bool failed)
+    {
+        var parts = new List<string>();
+        var ok = r.Items.Count(x => x.Ok);
+        var stayed = r.Items.Count - ok;
+        if (r.Items.Count == 0)
+        {
+            parts.Add(T("settings.aging.nothing").TrimEnd('.'));
+        }
+        if (ok > 0)
+        {
+            parts.Add(TCount("settings.aging.moved", ok, ("n", ok)));
+        }
+        if (stayed > 0)
+        {
+            parts.Add(TCount("settings.aging.notMoved", stayed, ("n", stayed)));
+        }
+        if (r.AlreadyDeleted.Count > 0)
+        {
+            parts.Add(T("settings.aging.gone", ("list", string.Join(", ", r.AlreadyDeleted.Select(Episode)))));
+        }
+        var moved = string.Join(". ", parts) + ".";
+        if (ZoneDocs(r) is var (n, total) && n > 0)
+        {
+            moved += " " + T("settings.aging.zoneDocs", ("n", Fmt.Int(n, Lang.Current)), ("total", Fmt.Int(total, Lang.Current)));
+        }
+        return T(failed ? "settings.aging.result.failed" : "settings.aging.result", ("time", Fmt.Clock(r.FinishedAt)), ("moved", moved));
+    }
+
+    /// <summary>«№ 1 зони 031» from the episode key; the key itself when it does not parse.</summary>
+    private string Episode(string key) =>
+        EpisodeCatalog.Parse(EpisodeCatalog.DetailedPrefix + key) is { } n ? T("settings.aging.gone.item", ("zone", n.ZoneId), ("n", n.EpisodeSeq)) : key;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _policy = Demo.Web.SystemView.SystemEndpoints.LoadPolicy(Options.Value.ResolvePath(Options.Value.PolicyFile));
+        Listen(e =>
+        {
+            if (e.Name == "aging")
+            {
+                _busy = false;
+            }
+        });
+    }
+
+    private async Task RunAsync()
+    {
+        // the step runs on its own; this card and the Storage page follow it through the "aging" events
+        var started = Runner.StepAsync(CancellationToken.None);
+        await Task.Yield();
+        StateHasChanged();
+        var result = await started;
+        _busy = result is null;
+    }
+}

@@ -1,0 +1,507 @@
+@inherits LocalizedComponent
+@using Demo.Web.Scenario
+@using Demo.Web.Settings
+@inject LevelSettingsStore Store
+@inject ScenarioService Scenario
+@inject LevelLog LevelLog
+
+@* the body of the «Рівень деталізації» card: mode, thresholds or schedule, the shared polling numbers, Apply *@
+<div class="level-form">
+    <div class="mode-tiles" role="radiogroup" aria-label="@T("settings.level.mode")">
+        @foreach (var mode in LevelSettings.Modes)
+        {
+            var on = _draft.Mode == mode;
+            <button type="button" role="radio" class="mode-tile@(on ? " on" : null)" aria-checked="@(on ? "true" : "false")"
+                    disabled="@Busy" @onclick="@(() => _draft.Mode = mode)">
+                <span class="radio" aria-hidden="true"></span>
+                <span class="tile-title">@T("settings.level.mode." + mode)</span>
+            </button>
+        }
+    </div>
+
+    @if (_draft.Mode == LevelSettings.ModeBackpressure)
+    {
+        <LevelScale Label="@T("settings.level.signal.backpressure")" ToSummary="@D(_draft.BpSummary)" ToNone="@D(_draft.BpNone)">
+            @Pair(_draft.BpSummary, v => _draft.BpSummary = v, _draft.BpNone, v => _draft.BpNone = v)
+        </LevelScale>
+        @ErrorLine(Error("backpressure"))
+    }
+    else if (_draft.Mode == LevelSettings.ModeCpu)
+    {
+        <LevelScale Label="@T("settings.level.signal.cpu")" ToSummary="@D(_draft.CpuSummary)" ToNone="@D(_draft.CpuNone)">
+            @Pair(_draft.CpuSummary, v => _draft.CpuSummary = v, _draft.CpuNone, v => _draft.CpuNone = v)
+        </LevelScale>
+        <LevelScale Label="@T("settings.level.signal.heap")" ToSummary="@D(_draft.HeapSummary)" ToNone="@D(_draft.HeapNone)">
+            @Pair(_draft.HeapSummary, v => _draft.HeapSummary = v, _draft.HeapNone, v => _draft.HeapNone = v)
+        </LevelScale>
+        @ErrorLine(Error("cpu") ?? Error("heap"))
+    }
+    else
+    {
+        <table class="plain schedule">
+            <thead>
+                <tr><th>@T("settings.level.schedule.at")</th><th>@T("settings.level.schedule.level")</th><th class="x"></th></tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < _draft.Steps.Count; i++)
+                {
+                    var step = _draft.Steps[i];
+                    <tr>
+                        <td>
+                            <span class="unit-input">
+                                <input class="input" inputmode="numeric" aria-label="@T("settings.level.schedule.at")" disabled="@Busy"
+                                       value="@step.AtMin" @oninput="@(e => step.AtMin = Str(e))" />
+                                <span class="unit">@T("unit.min")</span>
+                            </span>
+                        </td>
+                        <td>
+                            <span class="level-select" data-level="@step.Level">
+                                <select class="select" aria-label="@T("settings.level.schedule.level")" disabled="@Busy" value="@step.Level" @onchange="@(e => step.Level = Str(e))">
+                                    @foreach (var level in StepLevels)
+                                    {
+                                        <option value="@level" selected="@(step.Level == level)">@T("level." + level)</option>
+                                    }
+                                </select>
+                            </span>
+                        </td>
+                        <td class="x">
+                            @if (_draft.Steps.Count > 1)
+                            {
+                                <button type="button" class="icon-btn" title="@T("settings.level.schedule.remove")" aria-label="@T("settings.level.schedule.remove")"
+                                        disabled="@Busy" @onclick="@(() => _draft.Steps.Remove(step))">
+                                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 2.9 8 7.3l4.4-4.4.7.7L8.7 8l4.4 4.4-.7.7L8 8.7l-4.4 4.4-.7-.7L7.3 8 2.9 3.6z" /></svg>
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_draft.Steps.Count < MaxSteps)
+        {
+            <button type="button" class="link-btn" disabled="@Busy" @onclick="AddStep">@T("settings.level.schedule.add")</button>
+        }
+        @if (_draft.Steps.Count > 1)
+        {
+            <div class="schedule-preview" aria-hidden="true">
+                @foreach (var (level, width) in Preview())
+                {
+                    <span data-level="@level" style="@($"width: {width.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}%")"></span>
+                }
+            </div>
+        }
+        @ErrorLine(Error("schedule"))
+    }
+
+    @if (_draft.Mode != LevelSettings.ModeScheduled)
+    {
+        <div class="advanced">
+            <button type="button" class="advanced-head" aria-expanded="@(_advanced ? "true" : "false")" @onclick="@(() => _advanced = !_advanced)">
+                <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.3 10.7 8 6 12.7l-.7-.7L9.3 8 5.3 4z" /></svg>
+                <b>@T("settings.level.advanced")</b>
+                @if (!_advanced)
+                {
+                    <span class="muted">@AdvancedSummary</span>
+                }
+            </button>
+            @if (_advanced)
+            {
+                <div class="fields">
+                    <label class="field">
+                        <span>@T("settings.level.pollSeconds")</span>
+                        <input class="input" inputmode="numeric" disabled="@Busy" value="@_draft.Poll" @oninput="@(e => _draft.Poll = Str(e))" />
+                    </label>
+                    <label class="field">
+                        <span>@T("settings.level.escalatePolls")</span>
+                        <input class="input" inputmode="numeric" disabled="@Busy" value="@_draft.Escalate" @oninput="@(e => _draft.Escalate = Str(e))" />
+                    </label>
+                    <label class="field">
+                        <span>@T("settings.level.cooldownPolls")</span>
+                        <input class="input" inputmode="numeric" disabled="@Busy" value="@_draft.Cooldown" @oninput="@(e => _draft.Cooldown = Str(e))" />
+                    </label>
+                </div>
+                @ErrorLine(Error("pollSeconds") ?? Error("escalatePolls") ?? Error("cooldownPolls"))
+            }
+        </div>
+    }
+
+    <div class="zone-block">
+        <h3 class="zone-title">@T("settings.level.zone.title")</h3>
+        <div class="fields">
+            @ZoneField("maxDetailed", _draft.ZoneMax, v => _draft.ZoneMax = v)
+            @ZoneField("dropPct", _draft.ZoneDrop, v => _draft.ZoneDrop = v)
+            @ZoneField("sensorDeviationPct", _draft.ZoneDeviation, v => _draft.ZoneDeviation = v)
+            @ZoneField("cleanWindows", _draft.ZoneClean, v => _draft.ZoneClean = v)
+        </div>
+        @ZoneErrorLine("maxDetailed", "dropPct", "sensorDeviationPct", "cleanWindows")
+        <div class="advanced">
+            <button type="button" class="advanced-head" aria-expanded="@(_zoneAdvanced ? "true" : "false")" @onclick="@(() => _zoneAdvanced = !_zoneAdvanced)">
+                <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.3 10.7 8 6 12.7l-.7-.7L9.3 8 5.3 4z" /></svg>
+                <b>@T("settings.level.zone.advanced")</b>
+            </button>
+            @if (_zoneAdvanced)
+            {
+                <div class="fields">
+                    @ZoneField("flowRisePct", _draft.ZoneFlow, v => _draft.ZoneFlow = v)
+                    @ZoneField("minSensorsDropped", _draft.ZoneSensors, v => _draft.ZoneSensors = v)
+                    @ZoneField("consecutiveWindows", _draft.ZoneConsecutive, v => _draft.ZoneConsecutive = v)
+                </div>
+                @ZoneErrorLine("flowRisePct", "minSensorsDropped", "consecutiveWindows")
+            }
+        </div>
+    </div>
+
+    <div class="actions-row">
+        <FluentButton Appearance="Appearance.Accent" Disabled="@(Busy || Errors.Count > 0)" Loading="@_applying" OnClick="ApplyAsync">
+            @(_applying ? T("settings.level.applying") : T("settings.level.apply"))
+        </FluentButton>
+        <button type="button" class="link-btn" disabled="@Busy" @onclick="Defaults">@T("settings.level.defaults")</button>
+    </div>
+    @if (_applyError is not null)
+    {
+        <p class="form-msg" data-state="error" role="alert">@T("settings.level.applyError." + _applyError)</p>
+    }
+    else if (_appliedAt is not null && !_applying)
+    {
+        <p class="form-msg" data-state="done" role="status">@T("settings.level.applied", ("time", Fmt.Clock(_appliedAt.Value)))</p>
+    }
+</div>
+
+@code {
+    private const int MaxSteps = 5;
+    private static readonly string[] StepLevels = [Levels.Detailed, Levels.Summary, Levels.None];
+
+    /// <summary>Raised after a successful Apply, so the page can refresh its card summary.</summary>
+    [Parameter]
+    public EventCallback Applied { get; set; }
+
+    private Draft _draft = new();
+    private LevelSettings _saved = LevelSettings.Default;
+    private bool _advanced;
+    private bool _zoneAdvanced;
+    private bool _applying;
+    private bool _otherRunning;
+    private string? _applyError;
+    private long? _appliedAt;
+
+    private bool Busy => _applying || _otherRunning;
+
+    /// <summary>The form as typed: every number kept as text until it is checked.</summary>
+    internal sealed class Draft
+    {
+        public string Mode { get; set; } = LevelSettings.ModeBackpressure;
+        public string BpSummary { get; set; } = "";
+        public string BpNone { get; set; } = "";
+        public string CpuSummary { get; set; } = "";
+        public string CpuNone { get; set; } = "";
+        public string HeapSummary { get; set; } = "";
+        public string HeapNone { get; set; } = "";
+        public List<Step> Steps { get; set; } = [];
+        public string Poll { get; set; } = "";
+        public string Escalate { get; set; } = "";
+        public string Cooldown { get; set; } = "";
+        public string ZoneMax { get; set; } = "";
+        public string ZoneDrop { get; set; } = "";
+        public string ZoneDeviation { get; set; } = "";
+        public string ZoneClean { get; set; } = "";
+        public string ZoneFlow { get; set; } = "";
+        public string ZoneSensors { get; set; } = "";
+        public string ZoneConsecutive { get; set; } = "";
+    }
+
+    internal sealed class Step
+    {
+        public string AtMin { get; set; } = "";
+        public string Level { get; set; } = Levels.Detailed;
+    }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _saved = Store.Current;
+        _draft = ToDraft(_saved, Lang.Current);
+        _otherRunning = Scenario.States.Values.Any(a => a.State == ActionStates.Running);
+        Listen(e =>
+        {
+            if (e.Name == "scenario" && e.Payload is ActionResult r && r.Action != ScenarioActions.ApplyLevelSettings)
+            {
+                _otherRunning = r.State == ActionStates.Running;
+            }
+            else if (e.Name == "level" && _applying && _waitingForLevel && LevelLog.Current != Levels.Unknown)
+            {
+                FinishApply();
+            }
+        });
+    }
+
+    protected override void OnLanguageChanged()
+    {
+        // numbers are shown in the language's shape; reshape what has not been edited into something else
+        _draft = ToDraft(Build(_draft, _saved, out _) ?? _saved, Lang.Current, _draft);
+    }
+
+    // checked on every render: the form is small and the rules are the file's own
+    private Dictionary<string, string> Errors
+    {
+        get
+        {
+            Build(_draft, _saved, out var errors);
+            return errors;
+        }
+    }
+
+    private string? Error(string group) => Errors.TryGetValue(group, out var code) ? code : null;
+
+    private RenderFragment ErrorLine(string? code)
+    {
+        if (code is null)
+        {
+            return _ => { };
+        }
+        return @<p class="field-error" role="alert">@T("settings.level.error." + code)</p>;
+    }
+
+    /// <summary>The two threshold fields of one signal, shown to the right of its scale.</summary>
+    private RenderFragment Pair(string summary, Action<string> setSummary, string none, Action<string> setNone) =>
+        @<text>
+            <label class="field" title="@T("settings.level.thresholdHint", ("code", Levels.Summary))">
+                <span>@T("settings.level.toSummary")</span>
+                <input class="input" inputmode="decimal" disabled="@Busy" value="@summary" @oninput="@(e => setSummary(Str(e)))" />
+            </label>
+            <label class="field" title="@T("settings.level.thresholdHint", ("code", Levels.None))">
+                <span>@T("settings.level.toNone")</span>
+                <input class="input" inputmode="decimal" disabled="@Busy" value="@none" @oninput="@(e => setNone(Str(e)))" />
+            </label>
+        </text>;
+
+    /// <summary>One whole-number field of the zone block; its label key is settings.level.zone.&lt;field&gt;.</summary>
+    private RenderFragment ZoneField(string field, string value, Action<string> set) =>
+        @<label class="field">
+            <span>@T("settings.level.zone." + field)</span>
+            <input class="input" inputmode="numeric" disabled="@Busy" value="@value" @oninput="@(e => set(Str(e)))" />
+        </label>;
+
+    /// <summary>The message of the first failing field among <paramref name="fields"/>, nothing when all pass.</summary>
+    private RenderFragment ZoneErrorLine(params string[] fields)
+    {
+        var field = fields.FirstOrDefault(f => Errors.ContainsKey("zones." + f));
+        if (field is null)
+        {
+            return _ => { };
+        }
+        var kind = Errors["zones." + field];
+        return @<p class="field-error" role="alert">@T("settings.level.zone.error." + kind)</p>;
+    }
+
+    private string AdvancedSummary
+    {
+        get
+        {
+            var poll = ParseInt(_draft.Poll);
+            var esc = ParseInt(_draft.Escalate);
+            var cool = ParseInt(_draft.Cooldown);
+            return string.Join(" · ",
+                T("settings.level.summary.poll", ("n", poll?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? Fmt.Dash)),
+                TCount("settings.level.summary.escalate", esc, ("n", esc?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? Fmt.Dash)),
+                TCount("settings.level.summary.cooldown", cool, ("n", cool?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? Fmt.Dash)));
+        }
+    }
+
+    private void AddStep()
+    {
+        var last = _draft.Steps.Count == 0 ? -3 : ParseInt(_draft.Steps[^1].AtMin) ?? 0;
+        _draft.Steps.Add(new Step { AtMin = (last + 3).ToString(System.Globalization.CultureInfo.InvariantCulture), Level = Levels.Summary });
+    }
+
+    private void Defaults()
+    {
+        _draft = ToDraft(LevelSettings.Default, Lang.Current);
+        _applyError = null;
+    }
+
+    private bool _waitingForLevel;
+    private CancellationTokenSource? _levelWait;
+
+    private async Task ApplyAsync()
+    {
+        var settings = Build(_draft, _saved, out var errors);
+        if (settings is null || errors.Count > 0)
+        {
+            return;
+        }
+        _applying = true;
+        _applyError = null;
+        _appliedAt = null;
+        var result = await Scenario.ApplyLevelSettingsAsync(settings, CancellationToken.None);
+        if (result.State == ActionStates.Error)
+        {
+            _applying = false;
+            _applyError = result.Code ?? "action_failed";
+            return;
+        }
+        _saved = Store.Current;
+        _draft = ToDraft(_saved, Lang.Current);
+        await Applied.InvokeAsync();
+        // the button keeps saying «restarting» until the new job reports its first level (at most 2 min)
+        if (LevelLog.Current != Levels.Unknown)
+        {
+            FinishApply();
+            return;
+        }
+        _waitingForLevel = true;
+        _levelWait = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        _ = Task.Delay(Timeout.Infinite, _levelWait.Token).ContinueWith(_ => InvokeAsync(() =>
+        {
+            if (_applying)
+            {
+                FinishApply();
+                StateHasChanged();
+            }
+        }), TaskScheduler.Default);
+    }
+
+    private void FinishApply()
+    {
+        _waitingForLevel = false;
+        _applying = false;
+        _appliedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _levelWait?.Cancel();
+    }
+
+    /// <summary>
+    /// The settings the form describes, and its errors by group (backpressure, cpu, heap, schedule,
+    /// pollSeconds, escalatePolls, cooldownPolls). Groups the chosen mode does not use keep the saved
+    /// values when their fields do not check, so a hidden field never blocks Apply.
+    /// </summary>
+    internal static LevelSettings? Build(Draft d, LevelSettings saved, out Dictionary<string, string> errors)
+    {
+        errors = [];
+        var bp = new ThresholdPair(ParseDouble(d.BpSummary), ParseDouble(d.BpNone));
+        var cpu = new ThresholdPair(ParseDouble(d.CpuSummary), ParseDouble(d.CpuNone));
+        var heap = new ThresholdPair(ParseDouble(d.HeapSummary), ParseDouble(d.HeapNone));
+        var stepsParsed = d.Steps.Select(s => (At: ParseInt(s.AtMin), s.Level)).ToList();
+        var steps = stepsParsed.Select(s => new LevelStep(s.At ?? -1, s.Level)).ToList();
+        var zones = new ZoneSettings(ParseInt(d.ZoneMax) ?? -1, ParseInt(d.ZoneDrop) ?? -1, ParseInt(d.ZoneFlow) ?? -1,
+            ParseInt(d.ZoneSensors) ?? -1, ParseInt(d.ZoneDeviation) ?? -1, ParseInt(d.ZoneConsecutive) ?? -1, ParseInt(d.ZoneClean) ?? -1);
+        var candidate = new LevelSettings(d.Mode, bp, cpu, heap, steps,
+            ParseInt(d.Poll) ?? -1, ParseInt(d.Escalate) ?? -1, ParseInt(d.Cooldown) ?? -1, zones);
+
+        var active = new HashSet<string> { "pollSeconds", "escalatePolls", "cooldownPolls", "mode" };
+        switch (d.Mode)
+        {
+            case LevelSettings.ModeBackpressure:
+                active.Add("backpressure");
+                break;
+            case LevelSettings.ModeCpu:
+                active.Add("cpu");
+                active.Add("heap");
+                break;
+            default:
+                active.Add("schedule");
+                break;
+        }
+        var found = new Dictionary<string, string>();
+        foreach (var code in candidate.Validate())
+        {
+            if (code.StartsWith("zones.", StringComparison.Ordinal))
+            {
+                // the zone block is used in every mode; its groups are the fields, the message is by kind of limit
+                found[code] = ZoneErrorKind(code["zones.".Length..]);
+                continue;
+            }
+            var dot = code.IndexOf('.');
+            var group = dot < 0 ? code : code[..dot];
+            var kind = dot < 0 ? "range" : code[(dot + 1)..];
+            found.TryAdd(group, group == "schedule" ? "schedule." + kind : kind);
+        }
+        if (stepsParsed.Any(s => s.At is null))
+        {
+            found["schedule"] = "schedule.number";
+        }
+        foreach (var (group, code) in found)
+        {
+            if (active.Contains(group) || group.StartsWith("zones.", StringComparison.Ordinal))
+            {
+                errors[group] = code;
+            }
+        }
+        if (errors.Count > 0)
+        {
+            return null;
+        }
+        return candidate with
+        {
+            Backpressure = found.ContainsKey("backpressure") ? saved.Backpressure : bp,
+            Cpu = found.ContainsKey("cpu") ? saved.Cpu : cpu,
+            Heap = found.ContainsKey("heap") ? saved.Heap : heap,
+            Schedule = found.ContainsKey("schedule") ? saved.Schedule : steps
+        };
+    }
+
+    /// <summary>The kind of limit a zone field has: whole zones, percent, sensors or windows.</summary>
+    private static string ZoneErrorKind(string field) => field switch
+    {
+        "maxDetailed" => "limit",
+        "minSensorsDropped" => "sensors",
+        "consecutiveWindows" or "cleanWindows" => "windows",
+        _ => "percent"
+    };
+
+    /// <summary>The form for given settings; with <paramref name="keep"/>, the mode, the schedule rows and the advanced fold stay as typed.</summary>
+    internal static Draft ToDraft(LevelSettings s, string lang, Draft? keep = null) => new()
+    {
+        Mode = keep?.Mode ?? s.Mode,
+        BpSummary = Fmt.Num(s.Backpressure.ToSummary, lang, 2),
+        BpNone = Fmt.Num(s.Backpressure.ToNone, lang, 2),
+        CpuSummary = Fmt.Num(s.Cpu.ToSummary, lang, 2),
+        CpuNone = Fmt.Num(s.Cpu.ToNone, lang, 2),
+        HeapSummary = Fmt.Num(s.Heap.ToSummary, lang, 2),
+        HeapNone = Fmt.Num(s.Heap.ToNone, lang, 2),
+        Steps = keep?.Steps ?? [.. s.Schedule.Select(x => new Step { AtMin = x.AtMin.ToString(System.Globalization.CultureInfo.InvariantCulture), Level = x.Level })],
+        Poll = s.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        Escalate = s.EscalatePolls.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        Cooldown = s.CooldownPolls.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ZoneMax = s.Zones.MaxDetailed.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ZoneDrop = s.Zones.DropPct.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ZoneDeviation = s.Zones.SensorDeviationPct.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ZoneClean = s.Zones.CleanWindows.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ZoneFlow = s.Zones.FlowRisePct.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ZoneSensors = s.Zones.MinSensorsDropped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ZoneConsecutive = s.Zones.ConsecutiveWindows.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    };
+
+    /// <summary>A threshold as typed: decimal comma or point; anything else is NaN and fails the range check.</summary>
+    internal static double ParseDouble(string? text) =>
+        double.TryParse((text ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign,
+            System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : double.NaN;
+
+    internal static int? ParseInt(string? text) =>
+        int.TryParse((text ?? "").Trim(), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+
+    private static double D(string text) => ParseDouble(text);
+
+    private static string Str(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    /// <summary>The schedule preview: each step's share of a span that shows the last step for at least a third of the bar.</summary>
+    private IEnumerable<(string Level, double Width)> Preview()
+    {
+        var steps = _draft.Steps.Select(s => (At: ParseInt(s.AtMin), s.Level)).Where(s => s.At is >= 0).Select(s => (At: s.At!.Value, s.Level)).OrderBy(s => s.At).ToList();
+        if (steps.Count == 0)
+        {
+            yield break;
+        }
+        var last = steps[^1].At;
+        var span = Math.Max(15.0, last * 1.5);
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var end = i + 1 < steps.Count ? steps[i + 1].At : span;
+            yield return (steps[i].Level, (end - steps[i].At) / span * 100);
+        }
+    }
+
+    public override void Dispose()
+    {
+        _levelWait?.Cancel();
+        base.Dispose();
+    }
+}

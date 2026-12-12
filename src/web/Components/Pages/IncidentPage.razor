@@ -1,0 +1,751 @@
+@page "/incidents/{IncidentId}"
+@inherits LocalizedComponent
+@using System.Text.Json
+@using Demo.Web.Devices
+@using Demo.Web.Incidents
+@using Demo.Web.Infrastructure
+@using Demo.Web.Storage
+@using Microsoft.Extensions.Options
+@inject IncidentStore Store
+@inject WindowProvenance Windows
+@inject ZoneWindows ZoneWindowReader
+@inject EpisodeCatalog Catalog
+@inject IHttpClientFactory HttpFactory
+@inject NavigationManager Nav
+@inject IOptions<DemoOptions> Options
+
+<PageTitle>@PageTitleText()</PageTitle>
+<div class="breadcrumb"><a href="/incidents">@T("incidentList.title")</a> / <span title="@IncidentId">@Crumb()</span></div>
+
+@if (_loadStatus == LoadStatus.Error)
+{
+    <StatePanel Kind="StatePanel.PanelKind.Error" MessageKey="incidentCard.error" OnRetry="LoadAsync" />
+}
+else if (_loadStatus == LoadStatus.Loading)
+{
+    <StatePanel />
+}
+else if (_loadStatus == LoadStatus.NotFound || _incident is not { } inc)
+{
+    <StatePanel Kind="StatePanel.PanelKind.Empty" MessageKey="incidentCard.notFound">
+        <a href="/incidents">@T("incidentList.title")</a>
+    </StatePanel>
+}
+else
+{
+    <div class="page-head title-row">
+        <h1>@T("incidentCard.title", ("zone", ZoneId))</h1>
+        <span class="chip" data-tone="@(Status == IncidentStatuses.Closed ? null : "accent")">@State()</span>
+        @if (ClosedHow() is { } how)
+        {
+            <span class="muted">@how</span>
+        }
+        @if (Status == IncidentStatuses.Open && IncidentStore.Str(inc, "deferred") is { } deferred && Lang.Has("incidentCard.deferred." + deferred))
+        {
+            <span class="chip">@T("incidentCard.deferred." + deferred)</span>
+        }
+        @if (Status == IncidentStatuses.Open)
+        {
+            <div class="filters">
+                <FluentButton Appearance="Appearance.Accent" Disabled="@(_closeSent || _busy)" OnClick="OpenDialog">@T("incidentCard.close")</FluentButton>
+            </div>
+        }
+    </div>
+    @if (_closeCode is { } code)
+    {
+        <p class="form-msg" data-state="@(code == "sent" ? null : "error")" role="status">@T(IncidentCommands.TextKey(code))</p>
+    }
+
+    <div class="card stats">
+        <div class="stat"><span class="label">@T("incidentCard.reason.cause")</span><span class="value">@Cause()</span></div>
+        <div class="stat"><span class="label">@T("incidentList.col.opened")</span><span class="value">@Fmt.ListTime(IncidentStore.Long(inc, "openedAt"), Lang.Current)</span></div>
+        <div class="stat">
+            <span class="label">@T("incidentList.col.place")</span>
+            <span class="value">
+                <a href="/devices?zone=@Uri.EscapeDataString(ZoneId)">@ZoneId</a>
+                @if (IncidentStore.Str(inc, "districtId") is { } district)
+                {
+                    <span> · @T("incidentList.district", ("district", district))</span>
+                }
+            </span>
+        </div>
+        @if (_reason is { } rw)
+        {
+            <div class="stat"><span class="label">@T("incidentCard.reason.zoneMean")</span><span class="value">@Num(rw.ZoneMean, 2)</span></div>
+            <div class="stat"><span class="label">@T("incidentCard.reason.baseline")</span><span class="value">@Num(rw.BaselineMean, 2)</span></div>
+            @if (IncidentStore.Str(inc, "cause") == "PRESSURE_DROP" && rw.DropPct is { } drop)
+            {
+                <div class="stat"><span class="label">@T("incidentCard.reason.drop")</span><span class="value">@Fmt.Percent(drop, Lang.Current, 1)</span></div>
+            }
+            @if (rw.SensorsUsable is { } usable && rw.SensorsTotal is { } total)
+            {
+                <div class="stat"><span class="label">@T("incidentCard.reason.sensors")</span><span class="value">@T("incidentCard.sensors", ("usable", usable), ("total", total))</span></div>
+            }
+        }
+    </div>
+
+    <div class="card">
+        <h2>@T("incidentCard.strip")<HelpTip Text="@T("incidentCard.strip.help")" /></h2>
+        @if (_cells.Count == 0)
+        {
+            <p class="muted">@T("answer.pending")</p>
+        }
+        else
+        {
+            <WindowStrip Cells="_cells" Selected="_selected" OnSelect="SelectAsync" />
+        }
+    </div>
+
+    @if (_selected is not null)
+    {
+        <div class="@(_answer is { Answer: WindowAnswers.Detailed } && !_answerError ? "card table-card" : "card")">
+            @if (_answerError)
+            {
+                <StatePanel Kind="StatePanel.PanelKind.Error" MessageKey="answer.unreachable" OnRetry="LoadAnswerAsync" />
+            }
+            else if (_answer is not { } a)
+            {
+                <StatePanel />
+            }
+            else
+            {
+                <h2>
+                    @T("answer.window", ("from", Fmt.Clock(a.WindowStart)), ("to", Fmt.Clock(a.WindowEnd)))
+                    @if (a.Level is { } lvl)
+                    {
+                        <span class="muted level-caption">@T("answer.captureLevel")</span>
+                        <LevelBadge Level="@lvl" />
+                    }
+                </h2>
+                @if (a.Answer == WindowAnswers.Detailed && a.Devices is { } devices)
+                {
+                    <table class="plain answer">
+                        <thead>
+                            <tr>
+                                <th>@T("answer.col.device")</th>
+                                <th class="num">@T("answer.col.readings")</th>
+                                <th class="num">@T("answer.col.avg")</th>
+                                <th>@T("answer.col.flags")</th>
+                                <th class="num">@T("answer.col.version")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var d in devices)
+                            {
+                                var open = _expanded.Contains(d.DeviceId);
+                                <tr>
+                                    <td>
+                                        <button type="button" class="link-btn" aria-expanded="@(open ? "true" : "false")" @onclick="@(() => Toggle(d.DeviceId))">
+                                            <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.3 10.7 8 6 12.7l-.7-.7L9.3 8 5.3 4z" /></svg>@d.DeviceId
+                                        </button>
+                                    </td>
+                                    <td class="num">@Num((long?)d.ReadingCount)</td>
+                                    <td class="num">@Num(d.Avg, 2)</td>
+                                    <td>@Flags(d.Flags)</td>
+                                    <td class="num">@Num((long?)d.RegistryVersion)</td>
+                                </tr>
+                                @if (open)
+                                {
+                                    <tr>
+                                        <td colspan="5" class="nested">
+                                            <table class="plain readings">
+                                                <thead>
+                                                    <tr>
+                                                        <th>@T("answer.col.time")</th>
+                                                        <th class="num">@T("answer.col.raw")</th>
+                                                        <th class="num">@T("answer.col.correction")</th>
+                                                        <th class="num">@T("answer.col.value")</th>
+                                                        <th>@T("answer.col.flag")</th>
+                                                        <th>@T("answer.col.excluded")</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var r in d.Readings)
+                                                    {
+                                                        <tr>
+                                                            <td class="time">@(r.Timestamp is { } ts ? Fmt.Clock(ts) : Fmt.Dash)</td>
+                                                            <td class="num">@Raw(r)</td>
+                                                            <td class="num">@Num(r.CalibrationOffset, 2)</td>
+                                                            <td class="num">@Num(r.Value, 2)</td>
+                                                            <td>@FlagWord(r.Flag)</td>
+                                                            <td>@Excluded(r.ExcludedReason)</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                }
+                else if (a.Answer == WindowAnswers.Context && a.Context is { } ctx)
+                {
+                    <dl class="kv">
+                        <KvRow Label="@T("answer.col.readings")">@Num((long?)ctx.TupleCount)</KvRow>
+                        <KvRow Label="@T("answer.context.range")">@Num(Count(ctx.FlagCounts, "range"))</KvRow>
+                        <KvRow Label="@T("answer.col.version")">@Versions(ctx.RegistryVersions)</KvRow>
+                        <KvRow Label="@T("answer.summary.zoneMean")">@Num(Number(ctx.Window, "zoneMean"), 2)</KvRow>
+                        <KvRow Label="@T("answer.summary.inletFlow")">@Num(Number(ctx.Window, "inletFlow"), 1)</KvRow>
+                    </dl>
+                    @if (ctx.Devices is { ValueKind: JsonValueKind.Array } ctxDevices)
+                    {
+                        <table class="plain answer">
+                            <thead>
+                                <tr><th>@T("answer.col.device")</th><th class="num">@T("answer.col.readings")</th><th class="num">@T("answer.col.avg")</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var cd in ctxDevices.EnumerateArray())
+                                {
+                                    <tr>
+                                        <td>@(IncidentStore.Str(cd, "deviceId") ?? Fmt.Dash)</td>
+                                        <td class="num">@Num(IncidentStore.Long(cd, "readingCount"))</td>
+                                        <td class="num">@Num(Number(cd, "avg"), 2)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                }
+                else if (a.Answer == WindowAnswers.Summary && a.Summary is { } sum)
+                {
+                    <dl class="kv">
+                        <KvRow Label="@T("answer.summary.zoneMean")">@Num(sum.ZoneMean, 2)</KvRow>
+                        <KvRow Label="@T("answer.summary.inletFlow")">@Num(sum.InletFlow, 1)</KvRow>
+                    </dl>
+                }
+                else if (a.Answer == WindowAnswers.None)
+                {
+                    <p class="muted">@T("answer.none")</p>
+                }
+                else if (a.Answer == WindowAnswers.Moved && a.SummaryRecords is { Count: > 0 } sumRows)
+                {
+                    <p class="muted">@T("answer.moved.summary")</p>
+                    <table class="plain answer">
+                        <thead>
+                            <tr>
+                                <th>@T("answer.col.device")</th>
+                                <th class="num">@T("answer.col.readings")</th>
+                                <th class="num">@T("answer.col.valueRange")</th>
+                                <th>@T("answer.col.timeRange")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in sumRows)
+                            {
+                                <tr>
+                                    <td>@r.DeviceId</td>
+                                    <td class="num">@Num((long?)r.ReadingCount)</td>
+                                    <td class="num">@Fmt.Range(r.MinValue, r.MaxValue, Lang.Current, 2)</td>
+                                    <td class="time">@(r.MinTime is { } t0 ? Fmt.ClockRange(t0, r.MaxTime, Fmt.Dash) : Fmt.Dash)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else if (a.Answer == WindowAnswers.Moved && a.AggregateRecords is { Count: > 0 } aggRows)
+                {
+                    <p class="muted">@T("answer.moved.aggregate", ("n", BucketMinutes(aggRows[0])))</p>
+                    <table class="plain answer">
+                        <thead>
+                            <tr>
+                                <th>@T("answer.col.device")</th>
+                                <th>@T("answer.col.bucket")</th>
+                                <th class="num">@T("answer.col.windows")</th>
+                                <th class="num">@T("answer.col.readings")</th>
+                                <th class="num">@T("answer.col.valueRange")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in aggRows)
+                            {
+                                <tr>
+                                    <td>@r.DeviceId</td>
+                                    <td class="time">@(r.BucketStart is { } s0 ? Fmt.ClockRange(s0, r.BucketEnd, Fmt.Dash) : Fmt.Dash)</td>
+                                    <td class="num">@Num((long?)r.WindowCount)</td>
+                                    <td class="num">@Num(r.ReadingCountTotal)</td>
+                                    <td class="num">@Fmt.Range(r.MinValue, r.MaxValue, Lang.Current, 2)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else if (a.Answer == WindowAnswers.Moved && a.Audit is { } audit)
+                {
+                    <p class="muted">@T("answer.moved.deleted")</p>
+                    <dl class="kv">
+                        <KvRow Label="@T("answer.audit.deletedAt")">@(audit.DeletedAt is { } da ? Fmt.Time(da, Lang.Current) : Fmt.Dash)</KvRow>
+                        <KvRow Label="@T("answer.audit.by")">@(audit.DeletedBy is { } by && Lang.Has("answer.audit.by." + by) ? T("answer.audit.by." + by) : Fmt.Dash)</KvRow>
+                        <KvRow Label="@T("answer.audit.stage")">@(audit.StageAtDelete is { } sd && Lang.Has("storage.stage." + sd) ? T("storage.stage." + sd) : Fmt.Dash)</KvRow>
+                        <KvRow Label="@T("answer.audit.docs")">@Num((long?)audit.Docs)</KvRow>
+                        <KvRow Label="@T("storage.col.bounds")">@Fmt.Window(audit.FirstWindowStart, audit.LastWindowEnd, Lang.Current)</KvRow>
+                        <KvRow Label="@T("storage.col.closedBy")">@(audit.ClosedBy is { } cb && Lang.Has("storage.closedBy." + cb) ? T("storage.closedBy." + cb) : Fmt.Dash)@(audit.CloseReason is { } cr && Lang.Has("incident.closeReason." + cr) ? ": " + T("incident.closeReason." + cr) : "")</KvRow>
+                        <KvRow Label="@T("answer.audit.path")">@(audit.LadderPath.Count > 0 ? string.Join(", ", audit.LadderPath) : Fmt.Dash)</KvRow>
+                    </dl>
+                }
+                else if (a.Answer == WindowAnswers.Moved)
+                {
+                    <p class="muted">@T("answer.moved.empty")</p>
+                }
+                else
+                {
+                    <p class="muted">@T("answer.pending")</p>
+                }
+            }
+        </div>
+    }
+
+    @if (_episodes.Count > 0)
+    {
+        <div class="card table-card">
+            <h2>@T("incidentCard.episodes")</h2>
+            <table class="plain episodes">
+                <thead>
+                    <tr>
+                        <th>@T("storage.col.episode")</th>
+                        <th>@T("storage.col.bounds")</th>
+                        <th>@T("storage.col.closedBy")</th>
+                        <th>@T("storage.col.index")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _episodes)
+                    {
+                        <tr>
+                            <td>@T("storage.episodeNo", ("n", e.Seq))</td>
+                            <td class="time">@Fmt.ClockRange(e.StartedAt, e.EndedAt, T("storage.now"))</td>
+                            <td>
+                                @if (e.ClosedBy is { } by && Lang.Has("storage.closedBy." + by))
+                                {
+                                    <span>@T("storage.closedBy." + by)</span>
+                                    @if (by == "CEILING" && e.ClosedByLevel is Levels.Summary or Levels.None)
+                                    {
+                                        <span> </span>
+                                        <LevelBadge Level="@e.ClosedByLevel" />
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="muted">@Fmt.Dash</span>
+                                }
+                            </td>
+                            <td>
+                                @if (_stages.GetValueOrDefault(e.Key) is { Stage: EpisodeStages.Deleted } gone)
+                                {
+                                    <span class="muted">@T(EpisodeStages.LabelKey(gone.Stage, gone.DeletedBy))</span>
+                                }
+                                else
+                                {
+                                    var now = _stages.GetValueOrDefault(e.Key)?.Index ?? e.Index;
+                                    <a href="/storage?index=@Uri.EscapeDataString(now)">@IndexKind(now)</a>
+                                    <span class="mono index-name">@now</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (_dialog)
+    {
+        <ConfirmDialog Title="@T("incident.close.title", ("zone", ZoneId))" ConfirmText="@T("incident.close.confirm")" Busy="_busy"
+                       CanConfirm="@(_choice is not null)" OnConfirm="CloseAsync" OnCancel="CancelDialog">
+            @foreach (var reason in IncidentCloseReasons.All)
+            {
+                <label>
+                    <input type="radio" name="close-reason" checked="@(_choice == reason)" @onchange="@(() => _choice = reason)" />
+                    @T("incident.closeReason." + reason)
+                </label>
+            }
+        </ConfirmDialog>
+    }
+}
+
+@code {
+    private enum LoadStatus { Loading, Ready, NotFound, Error }
+
+    private sealed record WindowRow(long Start, long End, string? Level, IReadOnlyList<string> Causes, double? ZoneMean, double? BaselineMean, double? DropPct, int? SensorsUsable, int? SensorsTotal);
+
+    private sealed record EpisodeRow(string Key, int? Seq, string Index, long? StartedAt, long? EndedAt, string? ClosedBy, string? ClosedByLevel);
+
+    [Parameter] public string IncidentId { get; set; } = "";
+
+    private string? _loadedId;
+    private LoadStatus _loadStatus = LoadStatus.Loading;
+    private JsonElement? _incident;
+    private IReadOnlyList<EpisodeRow> _episodes = [];
+    private IReadOnlyDictionary<string, Demo.Web.Storage.EpisodeRow> _stages = new Dictionary<string, Demo.Web.Storage.EpisodeRow>();
+    private IReadOnlyList<WindowStrip.Cell> _cells = [];
+    private WindowRow? _reason;
+    private long? _selected;
+    private WindowProvenanceAnswer? _answer;
+    private bool _answerError;
+    private readonly HashSet<string> _expanded = [];
+    private bool _dialog;
+    private string? _choice;
+    private bool _busy;
+    private bool _closeSent;
+    private string? _closeCode;
+    private PeriodicTimer? _timer;
+    private readonly CancellationTokenSource _cts = new();
+
+    /// <summary>The tab title: neutral while the card loads, so a direct load never flashes the not-found text.</summary>
+    private string PageTitleText() => _loadStatus switch
+    {
+        LoadStatus.Ready when _incident is not null => T("incidentCard.title", ("zone", ZoneId)),
+        LoadStatus.NotFound => T("incidentCard.notFound"),
+        LoadStatus.Error => T("incidentList.title"),
+        _ => T("common.loading"),
+    };
+
+    /// <summary>"Зона 017, інцидент № 1" for inc-z017-0001; the identifier itself is the tooltip.</summary>
+    private string Crumb() => Fmt.IncidentSeq(IncidentId) is { } n && ZoneId.Length > 0
+        ? T("incidentCard.crumb", ("zone", ZoneId), ("n", n))
+        : IncidentId;
+
+    /// <summary>"зведені записи": what the index of the episode holds now, read from its name; the name stands under it.</summary>
+    private string IndexKind(string index) => T("index.kind." + (
+        index.StartsWith(EpisodeCatalog.AgedSummaryPrefix, StringComparison.Ordinal) ? "summary"
+        : index.StartsWith(EpisodeCatalog.AgedAggregatePrefix, StringComparison.Ordinal) ? "aggregate"
+        : "detailed"));
+
+    private string ZoneId => _incident is { } i ? IncidentStore.Str(i, "zoneId") ?? "" : "";
+
+    private string Status => _incident is { } i ? IncidentStore.Str(i, "status") ?? IncidentStatuses.Open : IncidentStatuses.Open;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId is not null && _loadedId != IncidentId)
+        {
+            _incident = null;
+            _cells = [];
+            _selected = null;
+            _answer = null;
+            _closeSent = false;
+            _closeCode = null;
+            _loadStatus = LoadStatus.Loading;
+            await LoadAsync();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        base.OnInitialized();
+        Listen(e =>
+        {
+            if (e.Name == "incidents")
+            {
+                _ = InvokeAsync(LoadAsync);
+            }
+        });
+        await LoadAsync();
+        _ = RefreshLoopAsync();
+    }
+
+    /// <summary>New windows reach an open incident every minute; the strip and a window still pending are read again every few seconds.</summary>
+    private async Task RefreshLoopAsync()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await _timer.WaitForNextTickAsync(_cts.Token))
+            {
+                if (Status == IncidentStatuses.Open || _answer is null or { Answer: WindowAnswers.Pending })
+                {
+                    await InvokeAsync(LoadAsync);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadedId = IncidentId;
+        try
+        {
+            if (await Store.GetAsync(IncidentId, _cts.Token) is not { } doc)
+            {
+                _incident = null;
+                _loadStatus = LoadStatus.NotFound;
+                StateHasChanged();
+                return;
+            }
+            _incident = doc;
+            _loadStatus = LoadStatus.Ready;
+            _episodes = ReadEpisodes(doc);
+            await LoadStagesAsync();
+            await LoadWindowsAsync(doc);
+            if (_selected is not null && (_answer is null or { Answer: WindowAnswers.Pending }))
+            {
+                await LoadAnswerAsync();
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            if (_cts.IsCancellationRequested)
+            {
+                return;
+            }
+            _loadStatus = _incident is null ? LoadStatus.Error : _loadStatus;
+        }
+        StateHasChanged();
+    }
+
+    private static List<EpisodeRow> ReadEpisodes(JsonElement doc)
+    {
+        var list = new List<EpisodeRow>();
+        if (doc.TryGetProperty("episodes", out var eps) && eps.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var e in eps.EnumerateArray())
+            {
+                var index = IncidentStore.Str(e, "index") ?? "";
+                var key = IncidentStore.Str(e, "episodeKey") ?? EpisodeCatalog.Parse(index)?.EpisodeKey ?? index;
+                list.Add(new EpisodeRow(key, (int?)IncidentStore.Long(e, "episodeSeq"), index, IncidentStore.Long(e, "startedAt"),
+                    IncidentStore.Long(e, "endedAt"), IncidentStore.Str(e, "closedBy"), IncidentStore.Str(e, "closedByLevel")));
+            }
+        }
+        return list.OrderBy(e => e.StartedAt ?? 0).ToList();
+    }
+
+    /// <summary>
+    /// Where each episode of the incident lives now (aging renames the index, a deletion leaves a record): the Storage
+    /// rows of the zone by episode key. Without them the table names the index the incident lists.
+    /// </summary>
+    private async Task LoadStagesAsync()
+    {
+        if (_episodes.Count == 0)
+        {
+            return;
+        }
+        try
+        {
+            var rows = await Catalog.ListAsync(ZoneId, _cts.Token);
+            _stages = rows.Rows.ToDictionary(r => r.EpisodeKey, StringComparer.Ordinal);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            if (_cts.IsCancellationRequested)
+            {
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The results of the zone's windows from the one before the first anomaly of the incident (when that one is clean) to the end of the incident (or now), read from
+    /// zone-windows.aggregated; the first window with the cause of the incident gives the reason line.
+    /// </summary>
+    private async Task LoadWindowsAsync(JsonElement doc)
+    {
+        var width = Options.Value.WindowSeconds * 1000L;
+        var openedAt = IncidentStore.Long(doc, "openedAt") ?? 0;
+        var closed = Status == IncidentStatuses.Closed ? IncidentStore.Long(doc, "closedAt") : null;
+        var from = Math.Max(0, openedAt - 3 * width);
+        var to = (closed ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) + width;
+        var found = await ZoneWindowReader.WindowsAsync(ZoneId, from, to, _cts.Token);
+        var rows = found.Select(d => ToWindow(d, width)).OrderBy(w => w.Start).ToList();
+        var cause = IncidentStore.Str(doc, "cause");
+        bool HasCause(WindowRow w) => cause is not null && w.Causes.Contains(cause);
+        // the anomaly that opened the incident is in the last window with the cause that ended by the opening; the
+        // windows with the cause before it belong to an earlier incident of the zone
+        var first = rows.FindLastIndex(w => w.End <= openedAt && HasCause(w));
+        if (first < 0)
+        {
+            first = rows.FindIndex(HasCause);
+        }
+        if (first < 0)
+        {
+            first = rows.FindIndex(w => w.End >= openedAt);
+        }
+        // the window before the anomaly, when it is a clean one
+        var head = first > 0 && !HasCause(rows[first - 1]) ? first - 1 : first;
+        var shown = first < 0 ? new List<WindowRow>() : rows.Skip(head).ToList();
+        _reason = shown.FirstOrDefault(w => cause is not null && w.Causes.Contains(cause));
+        int? prev = null;
+        var cells = new List<WindowStrip.Cell>();
+        foreach (var w in shown)
+        {
+            var seq = EpisodeSeqOf(w);
+            cells.Add(new WindowStrip.Cell(w.Start, w.End, w.Level, cells.Count > 0 && seq != prev));
+            prev = seq;
+        }
+        _cells = cells;
+        // open on the first detailed window of the incident's own episodes: a detailed window before them belongs to an
+        // earlier incident of the zone
+        _selected ??= shown.FirstOrDefault(w => w.Level == Levels.Detailed && EpisodeSeqOf(w) is not null)?.Start
+            ?? cells.FirstOrDefault(c => c.Level == Levels.Detailed)?.Start ?? cells.LastOrDefault()?.Start;
+    }
+
+    private static WindowRow ToWindow(JsonElement d, long width)
+    {
+        var start = IncidentStore.Long(d, "windowStart") ?? 0;
+        var causes = d.TryGetProperty("causes", out var c) && c.ValueKind == JsonValueKind.Array
+            ? c.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList()
+            : [];
+        return new WindowRow(start, IncidentStore.Long(d, "windowEnd") ?? start + width, IncidentStore.Str(d, "level"), causes,
+            Number(d, "zoneMean"), Number(d, "baselineMean"), Number(d, "dropPct"), (int?)IncidentStore.Long(d, "sensorsUsable"), (int?)IncidentStore.Long(d, "sensorsTotal"));
+    }
+
+    /// <summary>The episode whose span covers the window (an open one has no end yet); null for a window between episodes.</summary>
+    private int? EpisodeSeqOf(WindowRow w) =>
+        _episodes.FirstOrDefault(e => (e.StartedAt is null || w.End > e.StartedAt) && (e.EndedAt is null || w.Start < e.EndedAt))?.Seq;
+
+    private async Task SelectAsync(long start)
+    {
+        _selected = start;
+        _answer = null;
+        await LoadAnswerAsync();
+    }
+
+    private async Task LoadAnswerAsync()
+    {
+        if (_selected is not { } start)
+        {
+            return;
+        }
+        try
+        {
+            _answer = await Windows.AnswerAsync(IncidentId, start, _cts.Token);
+            _answerError = false;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            if (_cts.IsCancellationRequested)
+            {
+                return;
+            }
+            _answerError = true;
+        }
+        StateHasChanged();
+    }
+
+    private void Toggle(string deviceId)
+    {
+        if (!_expanded.Remove(deviceId))
+        {
+            _expanded.Add(deviceId);
+        }
+    }
+
+    private void OpenDialog()
+    {
+        _choice = null;
+        _dialog = true;
+    }
+
+    private void CancelDialog() => _dialog = false;
+
+    /// <summary>The closing goes through the API route of the incident; the screen changes when the incident document does.</summary>
+    private async Task CloseAsync()
+    {
+        _busy = true;
+        string code;
+        try
+        {
+            using var http = HttpFactory.CreateClient();
+            http.BaseAddress = new Uri(Nav.BaseUri);
+            using var res = await http.PostAsJsonAsync($"/api/incidents/{Uri.EscapeDataString(IncidentId)}/close", new { reason = _choice }, _cts.Token);
+            var body = await res.Content.ReadFromJsonAsync<JsonElement>(_cts.Token);
+            code = IncidentStore.Str(body, "code") ?? "store_unreachable";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            code = "store_unreachable";
+        }
+        _busy = false;
+        _dialog = false;
+        _closeCode = code;
+        _closeSent = code == "sent";
+        if (_closeSent)
+        {
+            _ = FollowCloseAsync();
+        }
+    }
+
+    /// <summary>
+    /// The job closes the incident a moment after the command is on the topic: the document is read every half second
+    /// until it says closed (at most 15 s), so the card does not wait for the five-second refresh.
+    /// </summary>
+    private async Task FollowCloseAsync()
+    {
+        try
+        {
+            for (var i = 0; i < 30 && Status == IncidentStatuses.Open; i++)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(500), _cts.Token);
+                await InvokeAsync(LoadAsync);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private string Cause() => IncidentStore.Str(_incident ?? default, "cause") is { } c && Lang.Has("incident.cause." + c) ? T("incident.cause." + c) : Fmt.Dash;
+
+    /// <summary>"open" ("closing" once the close command is sent) or "closed".</summary>
+    private string State() => Status == IncidentStatuses.Closed ? T("incidentList.state.closed")
+        : T(_closeSent ? "incidentCard.state.closing" : "incidentList.state.open");
+
+    /// <summary>How a closed incident ended: clean windows, the dispatcher with the reason, a job restart; null while open.</summary>
+    private string? ClosedHow()
+    {
+        var doc = _incident ?? default;
+        if (Status != IncidentStatuses.Closed || IncidentStore.Str(doc, "closedBy") is not { } by || !Lang.Has("incidentList.closedBy." + by))
+        {
+            return null;
+        }
+        var reason = IncidentStore.Str(doc, "closeReason") is { } cr && Lang.Has("incident.closeReason." + cr) ? T("incident.closeReason." + cr) : Fmt.Dash;
+        return T("incidentList.closedBy." + by, ("reason", reason));
+    }
+
+    private string FlagWord(string? flag) => flag is not null && Lang.Has("answer.flag." + flag) ? T("answer.flag." + flag) : Fmt.Dash;
+
+    private string Excluded(string? reason) => reason is not null && Lang.Has("answer.excluded." + reason) ? T("answer.excluded." + reason) : Fmt.Dash;
+
+    private string Flags(IReadOnlyDictionary<string, int> flags) =>
+        flags.Count == 0 ? Fmt.Dash : string.Join(", ", flags.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => $"{FlagWord(f.Key)} {f.Value}"));
+
+    /// <summary>The raw value with its unit as the device sent it.</summary>
+    private string Raw(WindowReading r) =>
+        r.RawValue is { } v ? $"{Num(v, Math.Abs(v) >= 1000 ? 0 : 3)}{Fmt.Nbsp}{r.RawUnit}" : Fmt.Dash;
+
+    /// <summary>The length of the time bucket the aggregated records were built with, in minutes, as the records give it.</summary>
+    private string BucketMinutes(AggregateRecord r)
+    {
+        if (r.BucketStart is not { } start || r.BucketEnd is not { } end)
+        {
+            return Fmt.Dash;
+        }
+        var minutes = (end - start) / 60000d;
+        return Fmt.Num(minutes, Lang.Current, minutes == Math.Floor(minutes) ? 0 : 1);
+    }
+
+    private string Versions(JsonElement? versions)
+    {
+        if (versions is not { ValueKind: JsonValueKind.Array } arr)
+        {
+            return Fmt.Dash;
+        }
+        var text = string.Join(", ", arr.EnumerateArray().Select(v => v.ToString()));
+        return text.Length > 0 ? text : Fmt.Dash;
+    }
+
+    private static double? Number(JsonElement? e, string name) =>
+        e is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    private static long? Count(JsonElement? e, string name) => IncidentStore.Long(e ?? default, name);
+
+    public override void Dispose()
+    {
+        _cts.Cancel();
+        _timer?.Dispose();
+        base.Dispose();
+    }
+}

@@ -1,0 +1,30 @@
+@inherits LocalizedComponent
+
+@* one cell per window in the colour of its level; a wider gap marks where an episode starts or ends; the colours are the level tokens of app.css *@
+<div class="window-strip" role="listbox" aria-label="@T("incidentCard.strip")">
+    @foreach (var c in Cells)
+    {
+        var selected = c.Start == Selected;
+        var name = Name(c);
+        <button type="button" class="@CellClass(c)" role="option" aria-selected="@(selected ? "true" : "false")" title="@name" aria-label="@name"
+                data-level="@(c.Level ?? Levels.Unknown)" @onclick="@(() => OnSelect.InvokeAsync(c.Start))"></button>
+    }
+</div>
+
+@code {
+    /// <summary>One window: where it starts and ends, its level (null while unknown) and whether an episode starts or ends at it.</summary>
+    public sealed record Cell(long Start, long End, string? Level, bool Boundary);
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Cell> Cells { get; set; } = [];
+
+    [Parameter]
+    public long? Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<long> OnSelect { get; set; }
+
+    private string Name(Cell c) => $"{Fmt.Clock(c.Start)}–{Fmt.Clock(c.End)} · {T("level." + (c.Level ?? Levels.Unknown))}";
+
+    private static string CellClass(Cell c) => c.Boundary ? "window-cell boundary" : "window-cell";
+}

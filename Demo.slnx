@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/contracts/Contracts.csproj" />
+    <Project Path="src/generator/PhD.ProvAging.LoadDriver.csproj" />
+    <Project Path="src/web/Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Generator.Tests/Generator.Tests.csproj" />
+    <Project Path="tests/Web.Tests/Web.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,19 @@
+@inherits LocalizedComponent
+
+@* one look wherever a level is named: a dot in the level colour and the level word; the code only in the tooltip *@
+<span class="lvl" data-level="@Level" title="@T("chip.level.hint", ("code", Level))">
+    @if (WithKey)
+    {
+        <span class="k">@T("chip.level")</span>
+    }
+    @T("level." + Level)
+</span>
+
+@code {
+    [Parameter]
+    public string Level { get; set; } = Levels.Unknown;
+
+    /// <summary>True in the header: the word «Рівень:» before the level name.</summary>
+    [Parameter]
+    public bool WithKey { get; set; }
+}

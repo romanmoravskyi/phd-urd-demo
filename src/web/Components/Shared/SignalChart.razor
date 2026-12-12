@@ -1,0 +1,281 @@
+@inherits LocalizedComponent
+@using System.Globalization
+@using Demo.Web.Settings
+
+@* the controller's input over the last 10 minutes: the signal line, the two thresholds, the level band and the change marks.
+   The drawing is SVG stretched to the card width (strokes keep their width); every label is HTML over it, placed by the same
+   chart coordinates, so the text stays 11 px whatever the width of the window *@
+<div class="signal-chart" role="img" aria-label="@T("overview.chart.label")">
+    <svg viewBox="0 0 @W @H" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        @if (Scheduled)
+        {
+            @* under a schedule there is no signal: the axis is the three ceilings, the line the ceiling in force *@
+            @foreach (var level in LevelOrder)
+            {
+                var y = Y(LevelValue(level)!.Value);
+                <line class="grid" x1="@F(Left)" x2="@F(Right)" y1="@F(y)" y2="@F(y)" />
+            }
+        }
+        else
+        {
+            @foreach (var v in AxisValues)
+            {
+                <line class="grid" x1="@F(Left)" x2="@F(Right)" y1="@F(Y(v))" y2="@F(Y(v))" />
+            }
+        }
+
+        @foreach (var b in _bands)
+        {
+            <rect class="band" data-level="@b.Level" x="@F(b.X1)" y="@F(BandTop)" width="@F(Math.Max(0, b.X2 - b.X1))" height="@F(BandHeight)" />
+        }
+
+        @foreach (var x in _changes)
+        {
+            <line class="change" x1="@F(x)" x2="@F(x)" y1="@F(Top)" y2="@F(BandTop + BandHeight)" />
+        }
+
+        @if (!Scheduled)
+        {
+            @foreach (var t in Thresholds())
+            {
+                <line class="threshold @(t.Thin ? "thin" : null)" data-level="@t.Level" x1="@F(Left)" x2="@F(Right)" y1="@F(Y(t.Value))" y2="@F(Y(t.Value))" />
+            }
+            @foreach (var s in Series())
+            {
+                @foreach (var path in Paths(Points, s.Value, From, To))
+                {
+                    @if (s.Area)
+                    {
+                        <path class="area" d="@Area(path)" />
+                    }
+                    <path class="@s.Css" d="@Line(path)" />
+                }
+            }
+        }
+        else
+        {
+            @foreach (var path in Paths(Points, p => LevelValue(p.Level), From, To))
+            {
+                <path class="line" d="@Step(path)" />
+            }
+        }
+    </svg>
+
+    @if (Scheduled)
+    {
+        @for (var i = 0; i < LevelOrder.Length; i++)
+        {
+            var y = Y(LevelValue(LevelOrder[i])!.Value);
+            <span class="t" style="@Pos(Left + 6, i == 0 ? y + 14 : y - 5)">@T("level." + LevelOrder[i])</span>
+        }
+    }
+    else
+    {
+        @foreach (var v in AxisValues)
+        {
+            <span class="t end" style="@Pos(Left - 8, Y(v) + 4)">@Num(v, v == 0.5 ? 1 : 0)</span>
+        }
+        @foreach (var t in Thresholds())
+        {
+            <span class="t threshold-label" data-level="@t.Level" style="@Pos(Left + 6, Y(t.Value) - 5 + t.LabelShift)">@t.Label</span>
+        }
+    }
+    @foreach (var b in _bands)
+    {
+        @if (b.X2 - b.X1 >= 72 && b.Level != Levels.Unknown)
+        {
+            @* a label of a band at an edge of the chart is aligned to that edge, so it is never cut *@
+            var mid = (b.X1 + b.X2) / 2;
+            var (cls, x) = mid > Right - 64 ? ("t end band-label", Right) : mid < Left + 64 ? ("t band-label", Left) : ("t mid band-label", mid);
+            <span class="@cls" data-level="@b.Level" style="@Pos(x, BandTop + BandHeight + 17)">@T("level." + b.Level)</span>
+        }
+    }
+    @foreach (var (at, label) in Ticks(From, To))
+    {
+        <span class="t mid" style="@Pos(X(at, From, To), H - 4)">@label</span>
+    }
+</div>
+
+@code {
+    internal const double W = 880, H = 252, Left = 36, Right = 872, Top = 10, Bottom = 192;
+    internal const double BandTop = 198, BandHeight = 10;
+
+    /// <summary>The points of the last 10 minutes, oldest first.</summary>
+    [Parameter]
+    public IReadOnlyList<SignalPoint> Points { get; set; } = [];
+
+    /// <summary>The mode in force: backpressure, cpu or scheduled.</summary>
+    [Parameter]
+    public string Mode { get; set; } = LevelSettings.ModeBackpressure;
+
+    [Parameter]
+    public LevelSettings Settings { get; set; } = LevelSettings.Default;
+
+    /// <summary>The right edge of the chart, epoch milliseconds.</summary>
+    [Parameter]
+    public long Now { get; set; }
+
+    private long To => Now;
+    private long From => Now - SignalHistory.SpanMs;
+    private bool Scheduled => Mode == LevelSettings.ModeScheduled;
+
+    /// <summary>The ceilings from the top of the axis down; the stream level CONTEXT is never a ceiling.</summary>
+    internal static readonly string[] LevelOrder = [Levels.Detailed, Levels.Summary, Levels.None];
+
+    /// <summary>The height of a level on the 0–1 scale (DETAILED at the top, NONE at the bottom); null for an unknown level.</summary>
+    internal static double? LevelValue(string level)
+    {
+        var i = Array.IndexOf(LevelOrder, level);
+        return i < 0 ? null : 1 - (double)i / (LevelOrder.Length - 1);
+    }
+
+    private List<Band> _bands = [];
+    private List<double> _changes = [];
+
+    protected override void OnParametersSet()
+    {
+        _bands = Bands(Points, From, To);
+        _changes = Changes(Points, From, To);
+    }
+
+    private sealed record Threshold(string Level, double Value, string Label, bool Thin, double LabelShift);
+
+    private sealed record SeriesSpec(Func<SignalPoint, double?> Value, string Css, bool Area);
+
+    private IEnumerable<Threshold> Thresholds()
+    {
+        var pair = Settings.ThresholdsFor(Mode) ?? Settings.Backpressure;
+        yield return new Threshold(Levels.None, pair.ToNone, T("overview.chart.threshold", ("level", Levels.None), ("value", Num(pair.ToNone, 2))), false, 0);
+        yield return new Threshold(Levels.Summary, pair.ToSummary, T("overview.chart.threshold", ("level", Levels.Summary), ("value", Num(pair.ToSummary, 2))), false, 0);
+        if (Mode == LevelSettings.ModeCpu && Settings.Heap != Settings.Cpu)
+        {
+            // heap thresholds that differ from the CPU ones: thinner dashes, the label under the line
+            yield return new Threshold(Levels.None, Settings.Heap.ToNone, T("overview.chart.heapThreshold", ("level", Levels.None), ("value", Num(Settings.Heap.ToNone, 2))), true, 16);
+            yield return new Threshold(Levels.Summary, Settings.Heap.ToSummary, T("overview.chart.heapThreshold", ("level", Levels.Summary), ("value", Num(Settings.Heap.ToSummary, 2))), true, 16);
+        }
+    }
+
+    private IEnumerable<SeriesSpec> Series()
+    {
+        if (Mode == LevelSettings.ModeCpu)
+        {
+            yield return new SeriesSpec(p => p.Heap, "line second", false);
+            yield return new SeriesSpec(p => p.Cpu, "line", false);
+        }
+        else
+        {
+            yield return new SeriesSpec(p => p.Backpressure, "line", true);
+        }
+    }
+
+    private static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static readonly double[] AxisValues = [0.0, 0.5, 1.0];
+
+    /// <summary>
+    /// Where a label sits over the stretched drawing: x as a share of the width, the baseline y in pixels
+    /// (the drawing keeps its height, so one chart unit is one pixel vertically; 11 is the ascent of the 11/16 line).
+    /// </summary>
+    internal static string Pos(double x, double baseline) =>
+        "left: " + (x / W * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%; top: " + F(baseline - 11) + "px";
+
+    /// <summary>x of a time on the 10-minute axis.</summary>
+    internal static double X(long at, long from, long to) =>
+        to <= from ? Left : Left + (Right - Left) * Math.Clamp((double)(at - from) / (to - from), 0, 1);
+
+    /// <summary>y of a signal value on the 0–1 scale.</summary>
+    internal static double Y(double v) => Bottom - (Bottom - Top) * Math.Clamp(v, 0, 1);
+
+    /// <summary>
+    /// The line split where the series has no value or the poller missed more than three polls, so a gap
+    /// stays a gap. Each part is a list of chart coordinates.
+    /// </summary>
+    internal static List<List<(double X, double Y)>> Paths(IReadOnlyList<SignalPoint> points, Func<SignalPoint, double?> value, long from, long to)
+    {
+        var parts = new List<List<(double, double)>>();
+        List<(double, double)>? current = null;
+        long? last = null;
+        foreach (var p in points.Where(p => p.At >= from && p.At <= to))
+        {
+            var v = value(p);
+            if (v is null || (last is not null && p.At - last.Value > 3 * SignalHistory.StepSeconds * 1000 + 1000))
+            {
+                current = null;
+            }
+            if (v is not null)
+            {
+                if (current is null)
+                {
+                    current = [];
+                    parts.Add(current);
+                }
+                current.Add((X(p.At, from, to), Y(v.Value)));
+            }
+            last = p.At;
+        }
+        return parts;
+    }
+
+    internal static string Line(List<(double X, double Y)> path) =>
+        string.Join(" ", path.Select((p, i) => (i == 0 ? "M" : "L") + F(p.X) + " " + F(p.Y)));
+
+    /// <summary>A line that keeps each value until the next point: a level holds until it changes.</summary>
+    internal static string Step(List<(double X, double Y)> path) =>
+        string.Join(" ", path.Select((p, i) => i == 0 ? $"M{F(p.X)} {F(p.Y)}" : $"L{F(p.X)} {F(path[i - 1].Y)} L{F(p.X)} {F(p.Y)}"));
+
+    internal static string Area(List<(double X, double Y)> path) =>
+        path.Count == 0 ? "" : Line(path) + $" L{F(path[^1].X)} {F(Bottom)} L{F(path[0].X)} {F(Bottom)} Z";
+
+    internal sealed record Band(string Level, double X1, double X2);
+
+    /// <summary>The level band: one segment per run of points with the same level, each reaching to the next run.</summary>
+    internal static List<Band> Bands(IReadOnlyList<SignalPoint> points, long from, long to)
+    {
+        var inSpan = points.Where(p => p.At >= from && p.At <= to).ToList();
+        var bands = new List<Band>();
+        for (var i = 0; i < inSpan.Count; i++)
+        {
+            var x1 = X(inSpan[i].At, from, to);
+            if (bands.Count > 0 && bands[^1].Level == inSpan[i].Level)
+            {
+                continue;
+            }
+            if (bands.Count > 0)
+            {
+                bands[^1] = bands[^1] with { X2 = x1 };
+            }
+            bands.Add(new Band(inSpan[i].Level, x1, x1));
+        }
+        if (bands.Count > 0)
+        {
+            bands[^1] = bands[^1] with { X2 = X(inSpan[^1].At, from, to) };
+        }
+        return bands;
+    }
+
+    /// <summary>x of every change between two known levels (gaps of unknown level do not count).</summary>
+    internal static List<double> Changes(IReadOnlyList<SignalPoint> points, long from, long to)
+    {
+        var xs = new List<double>();
+        string? last = null;
+        foreach (var p in points.Where(p => p.At >= from && p.At <= to && p.Level != Levels.Unknown))
+        {
+            if (last is not null && last != p.Level)
+            {
+                xs.Add(X(p.At, from, to));
+            }
+            last = p.Level;
+        }
+        return xs;
+    }
+
+    /// <summary>Time labels on whole even minutes, local time.</summary>
+    internal static IEnumerable<(long At, string Label)> Ticks(long from, long to)
+    {
+        const long twoMin = 2 * 60 * 1000;
+        for (var t = (from / twoMin + 1) * twoMin; t <= to; t += twoMin)
+        {
+            yield return (t, Fmt.Clock(t)[..5]);
+        }
+    }
+}

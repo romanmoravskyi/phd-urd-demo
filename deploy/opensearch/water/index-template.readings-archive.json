@@ -1,0 +1,26 @@
+{
+  "index_patterns": ["readings-archive"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "deviceId":        { "type": "keyword" },
+        "zoneId":          { "type": "keyword" },
+        "kind":            { "type": "keyword" },
+        "timestamp":       { "type": "date", "format": "epoch_millis" },
+        "value":           { "type": "double" },
+        "flag":            { "type": "keyword" },
+        "registryVersion": { "type": "integer" },
+        "receivedAt":      { "type": "date", "format": "epoch_millis" }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Water demo: every prepared reading, written through the slowed Toxiproxy path (contract 7.6). _id is automatic. Timestamps are epoch millis."
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "index_patterns": ["provenance-summary-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "5s",
+      "codec": "best_compression",
+      "plugins.index_state_management.rollover_alias": "provenance-summary-write"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "docKind":          { "type": "keyword" },
+        "level":            { "type": "keyword" },
+        "runId":            { "type": "keyword" },
+        "zoneId":           { "type": "keyword" },
+        "districtId":       { "type": "keyword" },
+        "changeSeq":        { "type": "long" },
+        "windowStart":      { "type": "date", "format": "epoch_millis" },
+        "windowEnd":        { "type": "date", "format": "epoch_millis" },
+        "tupleCount":       { "type": "integer" },
+        "registryVersions": { "type": "integer" },
+        "suppressed":       { "type": "boolean" }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Water demo: CONTEXT and SUMMARY zone provenance documents (contract 7.3, 7.4) written through the provenance-summary-write alias. Fields not listed here stay in _source only. Timestamps are epoch millis."
+  }
+}

@@ -1,0 +1,390 @@
+@page "/storage"
+@inherits LocalizedComponent
+@using Demo.Web.I18n
+@using Demo.Web.Storage
+@inject EpisodeCatalog Catalog
+@inject AgingRunner Runner
+@inject NavigationManager Nav
+
+@* one table: a row is one episode of a zone, which is one index; writing first, then newest first; ?zone= keeps one zone, ?index= marks one row.
+   The records and size cells come twice: as two columns, and as one cell of two lines that the narrow layout shows instead *@
+<PageTitle>@T("storage.title")</PageTitle>
+<div class="page-head">
+    <h1>@T("storage.title")<HelpTip Text="@T("storage.help")" /></h1>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Zone))
+{
+    <div class="filter-row">
+        <span class="chip" data-tone="accent">
+            @T("place.zone", ("zone", Zone.Trim()))
+            <button type="button" class="x" aria-label="@T("common.clearFilter")" title="@T("common.clearFilter")" @onclick="@(() => Nav.NavigateTo("/storage"))">@("×")</button>
+        </span>
+    </div>
+}
+
+@if (_status == LoadStatus.Loading)
+{
+    <StatePanel Rows="5" />
+}
+else if (_status == LoadStatus.Error)
+{
+    <StatePanel Kind="StatePanel.PanelKind.Error" MessageKey="storage.unreachable" OnRetry="RetryAsync" />
+}
+else if (_rows.Count == 0)
+{
+    <StatePanel Kind="StatePanel.PanelKind.Empty" MessageKey="storage.empty" />
+}
+else
+{
+    <div class="card table-card">
+        <table class="plain nowrap episodes">
+            <thead>
+                <tr>
+                    <th>@T("storage.col.episode")</th>
+                    <th>@T("storage.col.incident")</th>
+                    <th>@T("storage.col.bounds")</th>
+                    <th class="stage">@T("storage.col.stage")</th>
+                    <th class="num docs">@T("storage.col.docs")</th>
+                    <th class="num size">@T("storage.col.size")</th>
+                    <th class="num both"><span>@T("storage.col.docs")</span><span>@T("storage.col.size")</span></th>
+                    <th class="act"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in _rows)
+                {
+                    <tr class="@(Marked(r) ? "changed" : null)" data-stage="@r.Stage">
+                        @* the readable name first; the index name under it, in full, shows that every episode has its own index *@
+                        <td class="episode">
+                            <a href="/devices?zone=@Uri.EscapeDataString(r.ZoneId)">@T("place.zone", ("zone", r.ZoneId))</a> · @T("storage.episodeNo", ("n", r.EpisodeSeq))
+                            @if (r.Stage != EpisodeStages.Deleted)
+                            {
+                                <span class="mono index" title="@r.Index"><span>@IndexHead(r.Index)</span><span>@IndexTail(r.Index)</span></span>
+                            }
+                        </td>
+                        <td>
+                            @if (r.IncidentId is { } incident)
+                            {
+                                <a href="/incidents/@Uri.EscapeDataString(incident)" title="@incident">@IncidentNo(incident)</a>
+                            }
+                            else
+                            {
+                                @Fmt.Dash
+                            }
+                        </td>
+                        <td class="time">
+                            @Bounds(r)
+                            @if (r.ClosedBy is "CLEAN_WINDOWS" or "MANUAL_CLOSE" or "CEILING" or "RESTART")
+                            {
+                                <span class="closed @(r.ClosedBy == "RESTART" ? "restart" : null)">@T("storage.closedBy." + r.ClosedBy)
+                                    @if (r.ClosedBy == "CEILING" && r.ClosedByLevel is Levels.Summary or Levels.None)
+                                    {
+                                        <LevelBadge Level="@r.ClosedByLevel" />
+                                    }
+                                </span>
+                            }
+                        </td>
+                        <td class="stage">
+                            @if (r.Stage is EpisodeStages.Writing or EpisodeStages.Sealing)
+                            {
+                                <span class="dot" data-state="@(r.Stage == EpisodeStages.Writing ? "up" : null)"></span>
+                            }
+                            else
+                            {
+                                <span class="ladder" aria-hidden="true">
+                                    @for (var i = 1; i <= 4; i++)
+                                    {
+                                        <span class="@(i <= EpisodeStages.Rank(r.Stage) ? "on" : null)"></span>
+                                    }
+                                </span>
+                            }
+                            @T(EpisodeStages.LabelKey(r.Stage, r.DeletedBy))
+                            @if (r.Stage is EpisodeStages.Detailed or EpisodeStages.Summary or EpisodeStages.Aggregate)
+                            {
+                                var job = r.JobCount is { } j ? Num(j) : Fmt.Dash;
+                                var store = r.StoreCount is { } n ? Num(n) : Fmt.Dash;
+                                <span class="seal-check" title="@T(r.Stage == EpisodeStages.Detailed ? "storage.sealCheck.hint" : "storage.sealCheck.past.hint")">@(r.Stage == EpisodeStages.Detailed
+                                    ? T("storage.sealCheck", ("job", job), ("store", store), ("segments", r.Segments is { } g ? Num(g) : Fmt.Dash))
+                                    : T("storage.sealCheck.past", ("job", job), ("store", store)))</span>
+                            }
+                        </td>
+                        <td class="num docs">@DocsCell(r)</td>
+                        <td class="num size">@Size(r.Bytes)</td>
+                        <td class="num both"><span>@DocsCell(r)</span><span>@Size(r.Bytes)</span></td>
+                        <td class="act">
+                            @if (r.CanDelete && !Runner.Running)
+                            {
+                                <a class="dl" href="@("/api/storage/episodes/" + r.Index + "/export")" download="@(r.Index + ".ndjson")">@T("storage.export")</a>
+                            }
+                            else
+                            {
+                                <span class="dl" aria-disabled="true">@T("storage.export")</span>
+                            }
+                            <FluentButton Appearance="Appearance.Outline" Class="danger" Disabled="@(!r.CanDelete || _busy || Runner.Running)"
+                                          OnClick="@(() => _confirm = r)">@T("storage.delete")</FluentButton>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (_confirm is { } c)
+{
+    <ConfirmDialog Title="@T("storage.confirm.title", ("n", c.EpisodeSeq), ("zone", c.ZoneId))" ConfirmText="@T("storage.confirm.ok")" Danger="true"
+                   Busy="@_busy" OnConfirm="@(() => DeleteAsync(c))" OnCancel="@(() => _confirm = null)">
+        @{ var confirmText = T("storage.confirm.text", ("index", IndexMark)).Split(IndexMark); }
+        <p>@confirmText[0]<span class="mono">@c.Index</span>@(confirmText.Length > 1 ? confirmText[1] : null)</p>
+    </ConfirmDialog>
+}
+
+@if (_toast is { } t)
+{
+    <div class="toast" role="status" data-state="@t.State">
+        <p class="toast-title">@t.Title</p>
+        @if (t.Text is not null)
+        {
+            <p class="toast-text">@t.Text</p>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>A row a step just changed, or the one a ?index= link names; a deleted row has no index, so the link finds it by the episode key in the name.</summary>
+    private bool Marked(EpisodeRow r) => _highlight.Contains(r.EpisodeKey)
+        || Index is { } i && (r.Stage == EpisodeStages.Deleted ? EpisodeCatalog.Parse(i)?.EpisodeKey == r.EpisodeKey : r.Index == i);
+
+    /// <summary>The index name breaks, on a narrow screen only, before its episode part: "provenance-detailed-" and "ep-z017-0003".</summary>
+    private static string IndexHead(string index) => index.IndexOf("-ep-", StringComparison.Ordinal) is var i and > 0 ? index[..(i + 1)] : index;
+
+    private static string IndexTail(string index) => index.IndexOf("-ep-", StringComparison.Ordinal) is var i and > 0 ? index[(i + 1)..] : "";
+
+    /// <summary>"№ 2" for inc-z017-0002: the zone stands in the same row; the identifier stays in the tooltip.</summary>
+    private string IncidentNo(string id) => Fmt.IncidentSeq(id) is { } n ? T("storage.incidentNo", ("n", n)) : id;
+
+    /// <summary>The record count; a deleted episode shows the count of its audit record, the one before deletion.</summary>
+    private RenderFragment DocsCell(EpisodeRow r) => r.Stage == EpisodeStages.Deleted
+        ? @<text>@T("storage.docsWere", ("n", Num(r.Docs)))</text>
+        : @<text>@Num(r.Docs)@AfterD1(r)</text>;
+
+    /// <summary>The muted line under the record count of a summarised episode: what step D1 did not carry over.</summary>
+    private RenderFragment? AfterD1(EpisodeRow r) => r is { Stage: EpisodeStages.Summary, DocsBeforeD1: { } total, ZoneDocsNotCarried: > 0 and var n }
+        ? @<span class="docs-note">@T("storage.docs.afterD1", ("total", Num(total)), ("n", Num(n)))</span>
+        : null;
+
+    private enum LoadStatus { Loading, Ready, Error }
+
+    private sealed record Toast(string Title, string? Text, string State);
+
+    /// <summary>Stands in for the index name in the dialog text, which is then split so the name renders in monospace.</summary>
+    private const string IndexMark = "\u0001";
+
+    [SupplyParameterFromQuery(Name = "zone")] private string? Zone { get; set; }
+
+    [SupplyParameterFromQuery(Name = "index")] private string? Index { get; set; }
+
+    private string? _loadedZone;
+    private LoadStatus _status = LoadStatus.Loading;
+    private IReadOnlyList<EpisodeRow> _rows = [];
+    private readonly HashSet<string> _highlight = [];
+    private EpisodeRow? _confirm;
+    private Toast? _toast;
+    private bool _busy;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _toastCts;
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // a link to another zone of the same page reloads the table
+        if (_loadedZone != (Zone ?? "") && _status != LoadStatus.Loading)
+        {
+            await LoadAsync();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        base.OnInitialized();
+        Listen(e =>
+        {
+            if (e.Name is "level" or "storage")
+            {
+                _ = InvokeAsync(LoadAsync);
+            }
+            else if (e.Name == "aging")
+            {
+                if (e.Payload is AgingResult r)
+                {
+                    OnStep(r);
+                }
+                _ = InvokeAsync(LoadAsync);
+            }
+        });
+        if (Runner.Last is { } last && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - last.FinishedAt < HighlightMs)
+        {
+            _highlight.UnionWith(last.Items.Where(i => i.Ok).Select(i => i.EpisodeKey));
+        }
+        await LoadAsync();
+        _ = RefreshLoopAsync();
+    }
+
+    /// <summary>The table follows the sealer on its own: a level change or a step reloads it, and a slow poll catches the rest.</summary>
+    private async Task RefreshLoopAsync()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try
+        {
+            while (await _timer.WaitForNextTickAsync(_cts.Token))
+            {
+                await InvokeAsync(LoadAsync);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// The table reads several OpenSearch calls in a row; a store that accepts connections but does not answer would
+    /// keep the page loading for each client timeout in turn, so one load has a budget of its own.
+    /// </summary>
+    private static readonly TimeSpan LoadBudget = TimeSpan.FromSeconds(8);
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _loadedZone = Zone ?? "";
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            budget.CancelAfter(LoadBudget);
+            _rows = (await Catalog.ListAsync(string.IsNullOrWhiteSpace(Zone) ? null : Zone, budget.Token)).Rows;
+            _status = LoadStatus.Ready;
+        }
+        catch (Exception) when (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // any failure of the store (no answer, an error status, an answer of another shape) leaves the loading state
+            _status = _rows.Count == 0 ? LoadStatus.Error : _status;
+        }
+        StateHasChanged();
+    }
+
+    private async Task RetryAsync()
+    {
+        _status = LoadStatus.Loading;
+        StateHasChanged();
+        await LoadAsync();
+    }
+
+    /// <summary>Rows a step changed stay highlighted for two minutes (and on a page opened in that time).</summary>
+    private const long HighlightMs = 120_000;
+
+    private void OnStep(AgingResult r)
+    {
+        _highlight.Clear();
+        _highlight.UnionWith(r.Items.Where(i => i.Ok).Select(i => i.EpisodeKey));
+        var failed = r.Items.Any(i => !i.Ok);
+        ShowToast(new Toast(failed ? T("storage.step.failed") : T("storage.step.title"),
+            TCount("settings.aging.moved", r.Items.Count(i => i.Ok), ("n", r.Items.Count(i => i.Ok))),
+            failed ? "error" : "done"));
+        _ = Task.Delay(TimeSpan.FromMilliseconds(HighlightMs), _cts.Token).ContinueWith(t =>
+        {
+            if (!t.IsCanceled)
+            {
+                _ = InvokeAsync(() => { _highlight.Clear(); StateHasChanged(); });
+            }
+        }, TaskScheduler.Default);
+    }
+
+    private async Task DeleteAsync(EpisodeRow row)
+    {
+        _busy = true;
+        string code;
+        try
+        {
+            code = await Catalog.DeleteAsync(row.Index, _cts.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            code = "failed";
+        }
+        _busy = false;
+        _confirm = null;
+        ShowToast(code == DeleteCodes.Deleted
+            ? new Toast(T("storage.deleted", ("index", row.Index)), null, "done")
+            : new Toast(T("storage.error." + code, ("index", row.Index)), null, "error"));
+        if (code == DeleteCodes.Deleted)
+        {
+            Hub.Publish("storage", new { deleted = row.Index });
+        }
+        await LoadAsync();
+    }
+
+    private void ShowToast(Toast toast)
+    {
+        _toast = toast;
+        _toastCts?.Cancel();
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+        _ = Task.Delay(TimeSpan.FromSeconds(8), token).ContinueWith(t =>
+        {
+            if (!t.IsCanceled)
+            {
+                _ = InvokeAsync(() => { _toast = null; StateHasChanged(); });
+            }
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// "19:22:05–19:26:40", with the date in front for an episode that began on an earlier day; the open episode ends
+    /// "–зараз". The episode's own times, the same in every stage and on the incident card; the window bounds only when
+    /// the episode has none.
+    /// </summary>
+    private string Bounds(EpisodeRow r) => Bounds(r, Lang.Current, T("storage.now"), DateTimeOffset.Now);
+
+    internal static string Bounds(EpisodeRow r, string lang, string now, DateTimeOffset today)
+    {
+        var start = r.StartedAt ?? r.FirstWindowStart;
+        if (start is not { } from)
+        {
+            return r.Stage == EpisodeStages.Writing ? now : Fmt.Dash;
+        }
+        var sameDay = DateTimeOffset.FromUnixTimeMilliseconds(from).ToLocalTime().Date == today.ToLocalTime().Date;
+        if (r.Stage == EpisodeStages.Writing)
+        {
+            return sameDay ? Fmt.ClockRange(from, null, now) : $"{Fmt.Time(from, lang)}–{now}";
+        }
+        var end = r.EndedAt ?? r.LastWindowEnd;
+        return sameDay ? Fmt.ClockRange(from, end, Fmt.Dash) : Fmt.Window(from, end, lang);
+    }
+
+    private string Size(long? bytes)
+    {
+        if (bytes is not { } b)
+        {
+            return Fmt.Dash;
+        }
+        var (value, unit, digits) = b switch
+        {
+            < 1024 => ((double)b, "B", 0),
+            < 1024 * 1024 => (b / 1024d, "KB", b < 10 * 1024 ? 1 : 0),
+            < 1024L * 1024 * 1024 => (b / 1024d / 1024d, "MB", 1),
+            _ => (b / 1024d / 1024d / 1024d, "GB", 1)
+        };
+        return Num(value, digits) + Fmt.Nbsp + T("storage.unit." + unit);
+    }
+
+    public override void Dispose()
+    {
+        _cts.Cancel();
+        _timer?.Dispose();
+        _toastCts?.Cancel();
+        base.Dispose();
+    }
+}

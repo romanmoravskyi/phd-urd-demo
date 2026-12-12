@@ -1,0 +1,51 @@
+@using Demo.Web.I18n
+@inject Translations Translations
+<!DOCTYPE html>
+<html lang="@_lang">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="stylesheet" href="_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css" />
+    <link rel="stylesheet" href="Demo.Web.styles.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    @* before the first paint: puts the stored theme on <html> so a dark page never flashes white *@
+    <script src="js/app.js"></script>
+    <title>@Translations.Get(_lang, "app.name")</title>
+    <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+</head>
+<body>
+    <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" InitialLang="@_lang" />
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string _lang = "en";
+
+    protected override void OnInitialized()
+    {
+        // ?lang=uk switches the language and, like the language switch in the profile menu, keeps it in the cookie for later loads
+        var fromQuery = HttpContext?.Request.Query["lang"].ToString();
+        var fromCookie = HttpContext?.Request.Cookies["lang"];
+        if (!string.IsNullOrEmpty(fromQuery) && Translations.Supported.Contains(fromQuery))
+        {
+            _lang = fromQuery;
+            if (HttpContext is { Response.HasStarted: false } http && fromCookie != fromQuery)
+            {
+                http.Response.Cookies.Append("lang", fromQuery, new CookieOptions
+                {
+                    Path = "/",
+                    MaxAge = TimeSpan.FromDays(365),
+                    SameSite = SameSiteMode.Lax,
+                    IsEssential = true
+                });
+            }
+            return;
+        }
+        _lang = Translations.Normalize(fromCookie);
+    }
+}

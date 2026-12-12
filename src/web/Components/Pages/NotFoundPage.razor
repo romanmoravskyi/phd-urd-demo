@@ -1,0 +1,13 @@
+@page "/{*path:nonfile}"
+@inherits LocalizedComponent
+
+@* any address no page answers: the same frame as every page, never a blank screen *@
+<PageTitle>@T("notFound.title")</PageTitle>
+<StatePanel Kind="StatePanel.PanelKind.Empty" MessageKey="notFound.title">
+    <a href="/">@T("nav.overview")</a>
+</StatePanel>
+
+@code {
+    [Parameter]
+    public string? Path { get; set; }
+}

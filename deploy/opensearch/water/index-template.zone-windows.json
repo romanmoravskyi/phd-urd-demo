@@ -1,0 +1,33 @@
+{
+  "index_patterns": ["zone-windows.aggregated"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "zoneId":         { "type": "keyword" },
+        "districtId":     { "type": "keyword" },
+        "runId":          { "type": "keyword" },
+        "level":          { "type": "keyword" },
+        "windowStart":    { "type": "date", "format": "epoch_millis" },
+        "windowEnd":      { "type": "date", "format": "epoch_millis" },
+        "zoneMean":       { "type": "double" },
+        "inletFlow":      { "type": "double" },
+        "sensorsUsable":  { "type": "integer" },
+        "sensorsTotal":   { "type": "integer" },
+        "baselineMean":   { "type": "double" },
+        "dropPct":        { "type": "double" },
+        "flowRisePct":    { "type": "double" },
+        "causes":         { "type": "keyword" },
+        "conditionsMet":  { "type": "keyword" }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Water demo: window result of the zone rule, any provenance level (contract 7.5). The devices array stays in _source only. Timestamps are epoch millis."
+  }
+}

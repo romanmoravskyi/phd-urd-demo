@@ -1,0 +1,26 @@
+{
+  "transform": {
+    "enabled": true,
+    "continuous": false,
+    "schedule": { "interval": { "period": 1, "unit": "Minutes", "start_time": 0 } },
+    "description": "Demo history R2 (SUMMARY to AGGREGATE), one-shot. Copied from the aging experiment of the aging-study code (ism_transform of rung R2, see NOTICE). Demo change: fixed_interval 5m instead of 1h, so the aging is visible in a short demo history; groups zoneId, episodeSeq and deviceId of an episode of a zone instead of meter and shared block; windowCount totals the windows of R1.",
+    "source_index": "__SOURCE_INDEX__",
+    "target_index": "__TARGET_INDEX__",
+    "data_selection_query": { "match_all": {} },
+    "page_size": 1000,
+    "groups": [
+      { "terms": { "source_field": "zoneId", "target_field": "zoneId" } },
+      { "terms": { "source_field": "episodeSeq", "target_field": "episodeSeq" } },
+      { "terms": { "source_field": "deviceId", "target_field": "deviceId" } },
+      { "date_histogram": { "source_field": "windowStart", "target_field": "bucketStart", "fixed_interval": "5m", "timezone": "UTC" } }
+    ],
+    "aggregations": {
+      "windowCount": { "sum": { "field": "windowCount" } },
+      "readingCountTotal": { "sum": { "field": "readingCount" } },
+      "minReadingValue": { "min": { "field": "minReadingValue" } },
+      "maxReadingValue": { "max": { "field": "maxReadingValue" } },
+      "firstWindowStart": { "min": { "field": "windowStart" } },
+      "lastWindowEnd": { "max": { "field": "windowEnd" } }
+    }
+  }
+}

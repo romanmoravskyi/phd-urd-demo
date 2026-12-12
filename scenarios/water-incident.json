@@ -1,0 +1,35 @@
+{
+  "description": "Demo scenario of the water network. Operator settings for the show, not measured values.",
+  "generator": {
+    "stepSeconds": 2,
+    "phaseSeconds": 1,
+    "seed": 12345,
+    "startHour": 10,
+    "nominalBar": 4.0,
+    "diurnalAmplitudeBar": 0.25,
+    "noiseBar": 0.02,
+    "nominalFlow": 120,
+    "flowAmplitude": 0.12
+  },
+  "slowdown": {
+    "normal": { "latencyMs": 4000, "jitterMs": 0 },
+    "severe": { "latencyMs": 6000, "jitterMs": 0 }
+  },
+  "scenarios": {
+    "burst": [
+      {
+        "at": "0:00", "type": "burst", "zone": "017", "section": "017-2",
+        "sectionDropPercent": 33, "zoneDropMinPercent": 15, "zoneDropMaxPercent": 20, "flowRisePercent": 70
+      },
+      { "at": "6:00", "type": "burst-fixed", "zone": "017" }
+    ],
+    "sensor-fault": [
+      { "at": "0:00", "type": "sensor-fault", "device": "P-031-4", "shiftPercent": -25 },
+      { "at": "7:00", "type": "sensor-replaced", "device": "P-031-4" }
+    ],
+    "two-incidents": [
+      { "include": "burst", "shift": "0:00" },
+      { "include": "sensor-fault", "shift": "1:00" }
+    ]
+  }
+}

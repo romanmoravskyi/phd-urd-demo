@@ -1,0 +1,29 @@
+{
+  "index_patterns": ["device-registry"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "deviceId":          { "type": "keyword" },
+        "typeId":            { "type": "keyword" },
+        "districtId":        { "type": "keyword" },
+        "zoneId":            { "type": "keyword" },
+        "sectionId":         { "type": "keyword" },
+        "serialNumber":      { "type": "keyword" },
+        "installDate":       { "type": "keyword" },
+        "calibrationOffset": { "type": "double" },
+        "version":           { "type": "integer" },
+        "validFrom":         { "type": "date", "format": "epoch_millis" },
+        "active":            { "type": "boolean" }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Water demo: device registry rows (contract 3.1), _id is deviceId-version. The measurements array stays in _source only. validFrom is epoch millis."
+  }
+}

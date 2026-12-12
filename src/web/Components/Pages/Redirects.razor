@@ -1,0 +1,29 @@
+@page "/system"
+@page "/readings"
+@page "/sensors"
+@page "/sensors/{*rest}"
+@page "/alerts"
+@page "/alerts/{*rest}"
+@inject NavigationManager Nav
+
+@code {
+    [Parameter]
+    public string? Rest { get; set; }
+
+    // old addresses kept working for bookmarks: /system is now the overview, the meters became the devices
+    // and their alerts the incidents of zones (an old meter or alert id has no counterpart, so the list opens)
+    protected override void OnInitialized()
+    {
+        var path = "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
+        Nav.NavigateTo(Target(path), replace: true);
+    }
+
+    internal static string Target(string path) => path switch
+    {
+        "/readings" or "/sensors" => "/devices",
+        _ when path.StartsWith("/sensors/", StringComparison.Ordinal) => "/devices",
+        "/alerts" => "/incidents",
+        _ when path.StartsWith("/alerts/", StringComparison.Ordinal) => "/incidents",
+        _ => "/"
+    };
+}

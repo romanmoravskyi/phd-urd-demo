@@ -1,0 +1,128 @@
+phd-urd-demo
+Copyright 2026 Roman Moravskyi
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository is a demo build of the adaptive data-provenance methods of the
+PhD work of Roman Moravskyi (Lviv Polytechnic National University). The methods
+are adapted for the demonstration; its levels, thresholds and aging groups are
+settings of this build, not the published, validated values.
+
+Copied sources
+--------------
+Code below is copied from the author's own research code of the PhD work,
+under the same author and licence: the code of the published studies (the
+backpressure controller) and the code of the provenance-aging study. Neither is
+public. Every later edit to the behaviour of a copied file is marked with a
+"demo:" comment (// demo: in Java and C#, # demo: in YAML, properties and
+PowerShell).
+
+From the aging-study code
+  src/job/ (the Maven module: pom.xml, src/main/avro, src/main/resources and
+      the Java sources Job.java, JobRunner.java, common/helpers/,
+      adaptiveprovenance/ (the CPU control source),
+      storageprovenance/model/StorageDocument.java and
+      storageprovenance/source/ScheduledControlSource*.java)
+      The storage-provenance job of the source is removed; the water network
+      job in src/job/.../usecases/water/ is demo code. Demo changes (each
+      marked // demo:): JobRunner.java accepts only the job type
+      water-network; demo.properties gains the keys of the water network job.
+      The control source selection selectControlSource and
+      withStorageBackpressureTarget moved unchanged from the removed job into
+      water/job/WaterNetworkJob.java. The SenML schemas SenMLPack.avsc and
+      SenMLRecord.avsc came into the source from the author's earlier code;
+      only their namespace changed.
+  src/generator/ (the reading generator, a .NET console program: the project
+      file, Program.cs, AvroModels/SenMLModels.cs,
+      Serialization/AvroSerializer.cs)
+      The meter workload of the source is removed. Demo changes (marked
+      // demo:): Program.cs runs only the water workload, and the project file
+      references src/contracts. The water workload in src/generator/Water/
+      and the Dockerfile are demo code.
+  deploy/docker-compose.yml (base of the demo compose file; services renamed
+      and reconfigured) and deploy/prometheus.yml.
+  The episode sealing of the water network job is derived from the
+      episode-seal operators of the source, one zone episode per index:
+      water/level/ZoneLevelStampOperator.java (NoWatermarkStatusOutput copied
+      as is), water/episode/ZoneEpisodeRouter.java (the drain copied as is),
+      ZoneEpisodeSealer.java, ZoneEpisodeBootstrap.java, ZoneEpisodeStore.java
+      and HttpZoneEpisodeStore.java. Demo changes (each marked // demo:): a
+      zone level plan with a change number instead of the episode number of
+      the whole stream, the target index chosen by name
+      (provenance-detailed-ep-z<zone>-<episode>) instead of a rolled-over
+      write alias, one accumulated report per release, the seal condition
+      checked for every zone episode, sealedAt written after the merge, the
+      incident documents of water-incidents, and the start of a new
+      submission closing the index left by the earlier one (closedBy
+      RESTART). New in the demo:
+      deploy/opensearch/episodes/index-template.episode-seal-log.json, the
+      mapping of the seal log that the source wrote with dynamic mapping.
+  deploy/opensearch/aging/ (the provenance-aging operators): transform
+      groups and aggregations of steps R1 and R2 (transform.r1-summary.json,
+      transform.r2-aggregate.json, with a 5 min bucket instead of 1 h so the
+      aging is visible in a short demo history), the target mappings
+      target-index.aged-summary.json and target-index.aged-aggregate.json,
+      the tombstone mapping index.provenance-tombstones.json and the bucketEnd
+      fill update.r2-bucket-end.json. update.r1-counts.json is new in the
+      demo. The exact group counts and the tombstone before the delete
+      follow in src/web/Storage/AgingRunner.cs; R3 deletes the index directly
+      after the tombstone, without the ISM delete policy of the source.
+      Changes: one-shot transform jobs instead of ISM transform actions,
+      number_of_shards 1, count and epoch-millisecond fields normalised to
+      integers after each transform, and the groups and fields of an episode
+      of a zone, noted in each file. scripts/Initialize-Demo.ps1 follows the
+      stack initialisation script of the source.
+  deploy/multihost/hetzner/ (versions.tf, variables.tf, main.tf, outputs.tf,
+      cloud-init.yaml.tftpl, .gitignore, Set-HcloudToken.ps1)
+      Set-HcloudToken.ps1 and .gitignore unchanged. The other files are cut
+      down to the two roles of the demo (one service machine, one to three
+      workers); each file header says what changed.
+      deploy/multihost/compose.service.yml and compose.worker.yml are new
+      files whose layout and Flink settings follow the source.
+
+From the published-studies code
+  src/job/src/main/java/org/romanmoravskyi/phd/usecases/backpressureprovenance/
+      source/ (8 files: BackpressureControlSource.java,
+      BackpressureControlSourceReader.java,
+      BackpressureControlSourceSplit.java,
+      BackpressureControlSourceSplitEnumerator.java, ControlSignal.java,
+      FlinkRestMetricsClient.java, OperatorSaturation.java, ProbeScope.java)
+      and its test FlinkRestMetricsClientTest.java.
+  The controller keys of src/job/src/main/resources/demo.properties.
+  The Toxiproxy 2.9.0 service of deploy/docker-compose.yml (demo-toxiproxy)
+      and deploy/Set-SinkThrottle.ps1.
+  The case "backpressure" in selectControlSource and the helper
+      withStorageBackpressureTarget (now in
+      src/job/.../usecases/water/job/WaterNetworkJob.java).
+
+Dependencies
+------------
+phd-urd (org.romanmoravskyi.phd:phd-urd:1.1.0), the provenance-control library,
+is used as a Maven dependency and is not copied here. Source:
+https://github.com/romanmoravskyi/phd-urd (Apache License 2.0, tag v1.1.0).
+It is not on Maven Central: clone it and run "mvn install" before building
+src/job. Its
+NOTICE carries the GeneaLog and Ananke attribution (Apache License 2.0).
+
+Third-party components (used, not copied; each under its own licence):
+  Maven:  Apache Flink 1.19.1 and its Kafka and OpenSearch connectors, Apache
+          Avro, OpenSearch client, Jackson, Log4j 2, TestNG (Apache-2.0);
+          Lombok (MIT).
+  NuGet:  Microsoft.FluentUI.AspNetCore.Components and .Icons (MIT),
+          Microsoft.AspNetCore.OpenApi (MIT), Confluent.Kafka (Apache-2.0, bundles
+          librdkafka, BSD-2-Clause), Apache.Avro (Apache-2.0), Newtonsoft.Json
+          (MIT), xunit and xunit.runner.visualstudio (Apache-2.0),
+          Microsoft.NET.Test.Sdk (MIT).
+  Docker images (pulled at run time): confluentinc/cp-zookeeper and
+          confluentinc/cp-kafka 7.6.1 (Confluent Community images; Kafka and
+          ZooKeeper are Apache-2.0), opensearchproject/opensearch 2.15.0
+          (Apache-2.0), flink 1.19.1 (Apache-2.0), prom/prometheus 2.53.1
+          (Apache-2.0), ghcr.io/shopify/toxiproxy 2.9.0 (MIT).
+  Build images of src/generator/Dockerfile: mcr.microsoft.com/dotnet/sdk 10.0.201
+          and mcr.microsoft.com/dotnet/runtime 10.0.5 (MIT).
+
+Data
+----
+data/device-types.csv, data/devices.csv and scenarios/water-incident.json are
+synthetic: the device registry is seeded by the generator (--emit-devices-csv),
+and the scenario values are operator settings of the show, not measurements.

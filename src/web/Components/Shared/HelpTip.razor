@@ -1,0 +1,19 @@
+@inherits LocalizedComponent
+
+@* one small question mark beside a heading; the text shows on hover and on focus (a click or a tap focuses the button) *@
+<span class="help" @onclick:stopPropagation="true">
+    <button type="button" class="help-btn" aria-label="@T("common.help")" aria-describedby="@_id">
+        <FluentIcon Value="@(new Icons.Regular.Size16.QuestionCircle())" Color="Color.Custom" CustomColor="currentColor" />
+    </button>
+    <span class="help-pop" role="tooltip" id="@_id">@Text</span>
+</span>
+
+@code {
+    private static int _next;
+
+    private readonly string _id = "help-" + Interlocked.Increment(ref _next);
+
+    /// <summary>The explanation in short plain sentences, already translated.</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+}

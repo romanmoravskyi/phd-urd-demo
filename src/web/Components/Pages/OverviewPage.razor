@@ -1,0 +1,396 @@
+@page "/"
+@inherits LocalizedComponent
+@using System.Text.Json
+@using Demo.Web.Devices
+@using Demo.Web.Incidents
+@using Demo.Web.Infrastructure
+@using Demo.Web.Settings
+@using Demo.Web.SystemView
+@using Microsoft.Extensions.Options
+@inject SystemState State
+@inject LevelLog LevelLog
+@inject ZoneLevelLog ZoneLog
+@inject SignalHistory Signal
+@inject StatusPoller Poller
+@inject LevelSettingsStore SettingsStore
+@inject DeviceRegistry Devices
+@inject IncidentStore Incidents
+@inject IPrometheusClient Prometheus
+@inject IOptions<DemoOptions> Options
+
+<PageTitle>@T("overview.title")</PageTitle>
+<div class="page-head"><h1>@T("overview.title")</h1></div>
+
+<div class="overview-top">
+    <section class="card level-card">
+        <h2>@T("overview.level.title")<HelpTip Text="@T("overview.level.help")" /></h2>
+        <div class="level-main">
+            <div class="level-code" data-level="@Level">@(Level == Levels.Unknown ? Fmt.Dash : Level)</div>
+            <div class="level-word">
+                @T("level." + Level)
+                @if (Since is { } since)
+                {
+                    <span> · @T("overview.level.since", ("time", Fmt.Clock(since)[..5]))</span>
+                }
+            </div>
+        </div>
+        <dl class="kv level-facts">
+            <dt>@T("overview.level.mode")</dt>
+            <dd>@T("overview.mode." + Mode)</dd>
+            @if (Mode == LevelSettings.ModeCpu)
+            {
+                <dt>@T("overview.level.cpuNow")</dt>
+                <dd>@Num(Latest?.Cpu, 2)</dd>
+                <dt>@T("overview.level.heapNow")</dt>
+                <dd>@Num(Latest?.Heap, 2)</dd>
+            }
+            else if (Mode == LevelSettings.ModeBackpressure)
+            {
+                <dt>@T("overview.level.signalNow")</dt>
+                <dd>@Num(Latest?.Backpressure, 2)</dd>
+            }
+            <dt>@T("overview.ceiling.title")</dt>
+            <dd>
+                <LevelBadge Level="@Ceiling" />
+                @if (Mode == LevelSettings.ModeScheduled)
+                {
+                    <span class="muted"> · @T("overview.ceiling.scheduled")</span>
+                }
+            </dd>
+            <dt>@T("overview.zones.title")</dt>
+            <dd title="@(ZoneLog.Ceiling is null ? T("overview.zones.down") : null)">
+                @if (_detailed.Count == 0)
+                {
+                    @Fmt.Dash
+                }
+                else
+                {
+                    @foreach (var (z, i) in _detailed.Select((z, i) => (z, i)))
+                    {
+                        @(i > 0 ? ", " : "")<a href="@ZoneHref(z)">@T("overview.zones.zone", ("zone", z.ZoneId))</a>
+                    }
+                    <span class="muted"> · @T("overview.zones.of", ("n", Num((long)_detailed.Count)), ("max", Num((long)_maxDetailed)))</span>
+                }
+            </dd>
+        </dl>
+    </section>
+
+    <section class="card chart-card">
+        <div class="chart-head">
+            <h2>@T("overview.chart.title." + Mode)</h2>
+            @if (Mode == LevelSettings.ModeCpu)
+            {
+                <span class="legend"><span class="swatch"></span>@T("overview.chart.cpu")<span class="swatch second"></span>@T("overview.chart.heap")</span>
+            }
+            @* the band under the chart is the controller decision; its key sits in the head, where a word of any length fits *@
+            <span class="legend"><span class="swatch band"></span>@T("overview.chart.ceiling")</span>
+            <span class="caption">@T("overview.chart.caption")</span>
+        </div>
+        @if (_points.Count == 0)
+        {
+            <StatePanel Kind="@(_filling ? StatePanel.PanelKind.Loading : StatePanel.PanelKind.Empty)" MessageKey="overview.chart.empty" />
+        }
+        else
+        {
+            <SignalChart Points="_points" Mode="@Mode" Settings="_settings" Now="_now" />
+        }
+    </section>
+</div>
+
+<section class="card table-card">
+    <h2>@T("overview.journal.title")</h2>
+    @if (_journal.Count == 0)
+    {
+        <StatePanel Kind="StatePanel.PanelKind.Empty" MessageKey="overview.journal.empty" Bare="true" />
+    }
+    else
+    {
+        <table class="plain journal">
+            <thead>
+                <tr><th class="time">@T("overview.journal.time")</th><th>@T("overview.journal.subject")</th><th class="change">@T("overview.journal.level")</th><th>@T("overview.journal.reason")</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _journal)
+                {
+                    <tr>
+                        <td class="time">@Fmt.ListTime(row.At, Lang.Current)</td>
+                        <td>
+                            @if (row.ZoneId is { } zone)
+                            {
+                                <a href="/devices?zone=@Uri.EscapeDataString(zone)">@T("overview.subject.zone", ("zone", zone))</a>
+                            }
+                            else
+                            {
+                                @T("overview.subject.stream")
+                            }
+                        </td>
+                        <td class="change">
+                            @if (row.From is not null)
+                            {
+                                <LevelBadge Level="@row.From" />
+                                <span class="arrow" aria-hidden="true">→</span>
+                            }
+                            @if (row.To is { } to)
+                            {
+                                <LevelBadge Level="@to" />
+                            }
+                            else
+                            {
+                                @Fmt.Dash
+                            }
+                        </td>
+                        <td>@ReasonText(row)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+<section class="card stats">
+    <div class="stat" title="@DownText">
+        <span class="label">@T("overview.stat.services")</span>
+        <span class="value"><span class="dot" data-state="@(ServicesUp == ServiceRows.Length ? ComponentStates.Up : ComponentStates.Down)"></span>@T("overview.stat.servicesValue", ("up", ServicesUp), ("total", ServiceRows.Length))</span>
+    </div>
+    <div class="stat">
+        <span class="label">@T("overview.stat.job")</span>
+        @if (Poller.CurrentRun is { } run)
+        {
+            <span class="value" title="@T("overview.status.jobId", ("id", run.JobId))">@T("overview.stat.jobUptime", ("n", Num(RunMinutes(run))))</span>
+        }
+        else
+        {
+            <span class="value">@T("overview.stat.jobDown")</span>
+        }
+    </div>
+    <div class="stat">
+        <span class="label">@T("overview.stat.devices")</span>
+        <span class="value">@(_devices is null ? Fmt.Dash : Num(_devices))</span>
+    </div>
+    <div class="stat">
+        <span class="label">@T("overview.stat.incidents")</span>
+        <span class="value">
+            @if (_openIncidents is null)
+            {
+                @Fmt.Dash
+            }
+            else
+            {
+                <a href="/incidents">@Num(_openIncidents)</a>
+            }
+        </span>
+    </div>
+</section>
+
+@code {
+    // the services the status row counts: broker, stream processing, the running job, storage, its write path, monitoring, this app
+    private static readonly string[] ServiceRows =
+    [
+        SystemComponents.Kafka, SystemComponents.Flink, SystemComponents.Controller, SystemComponents.OpenSearch,
+        SystemComponents.Toxiproxy, SystemComponents.Prometheus, SystemComponents.WebApp
+    ];
+
+    private const int JournalRows = 8;
+
+    private IReadOnlyList<SignalPoint> _points = [];
+    private LevelSettings _settings = LevelSettings.Default;
+    private List<JournalRow> _journal = [];
+    private long _now;
+    private long? _devices;
+    private long? _openIncidents;
+    private int _maxDetailed = LevelsEndpoints.DefaultMaxDetailed;
+    private long? _streamSince;
+    private List<ZoneEntry> _detailed = [];
+    private bool _filling = true;
+    private PeriodicTimer? _timer;
+
+    /// <summary>
+    /// A journal row. The stream (ZoneId null) or a zone; a level change (From set), a record without a change (From
+    /// null) or a job start (From and To null); the reason; for a manual closing, why the dispatcher closed it.
+    /// </summary>
+    internal sealed record JournalRow(long At, string? From, string? To, LevelReason Reason, string? ZoneId = null, string? CloseReason = null);
+
+    internal const string JobStarted = "job_started";
+    internal const string JobRestarted = "job_restarted";
+    internal const string JobRestartedMode = "job_restarted_mode";
+    internal const string JobRestartedSettings = "job_restarted_settings";
+
+    /// <summary>The level of the stream (contract 5.1): lower(ceiling, CONTEXT), from the zone level topic, before its first record from the level in force.</summary>
+    internal static string StreamLevel(ZoneLevelLog zones, LevelLog log) =>
+        zones.StreamLevel ?? (log.Current == Levels.Detailed ? Levels.Context : log.Current);
+
+    private string Level => StreamLevel(ZoneLog, LevelLog);
+
+    private string Ceiling => ZoneLog.Ceiling ?? LevelLog.Current;
+
+    private string Mode => State.EffectiveControlSource(_settings.Mode);
+
+    private SignalPoint? Latest => _points.Count == 0 ? null : _points[^1];
+
+    private int ServicesUp
+    {
+        get
+        {
+            var snap = State.Snapshot;
+            return ServiceRows.Count(c => snap.GetValueOrDefault(c) == ComponentStates.Up);
+        }
+    }
+
+    private string? DownText
+    {
+        get
+        {
+            var snap = State.Snapshot;
+            var down = ServiceRows.Where(c => snap.GetValueOrDefault(c) != ComponentStates.Up).Select(c => T("system.component." + c)).ToList();
+            return down.Count == 0 ? null : T("overview.status.down", ("names", string.Join(", ", down)));
+        }
+    }
+
+    /// <summary>When the level of the stream began: the newest change of the stream (a start or a ceiling change).</summary>
+    private long? Since => _streamSince;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Refresh();
+        Listen(e =>
+        {
+            if (e.Name is "signal" or "timeline" or "job" or "level" or "component" or "zone")
+            {
+                Refresh();
+            }
+            if (e.Name == "incidents")
+            {
+                _ = LoadCountsAsync();
+            }
+        });
+        var fill = Signal.FillAsync(Prometheus, Options.Value, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), CancellationToken.None);
+        var counts = LoadCountsAsync();
+        await fill;
+        _filling = false;
+        Refresh();
+        await counts;
+        _ = RefreshLoopAsync();
+    }
+
+    private void Refresh()
+    {
+        _settings = SettingsStore.Current;
+        _points = Signal.Points;
+        _now = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), _points.Count > 0 ? _points[^1].At : 0);
+        var changes = ZoneLog.Journal(ZoneLevelLog.Capacity);
+        _journal = BuildJournal(changes, Poller.Runs, _settings, Mode, JournalRows);
+        _streamSince = changes.FirstOrDefault(c => c.Kind is "CEILING" or "START")?.At;
+        _detailed = [.. ZoneLog.Zones.Where(z => z.Level == Levels.Detailed)];
+        _maxDetailed = LevelsEndpoints.MaxDetailed(Options.Value);
+    }
+
+    /// <summary>A zone of the Detailed pair leads to its open incident; without an incident id, to the zone's incidents.</summary>
+    private static string ZoneHref(ZoneEntry z) =>
+        z.IncidentId is { } id ? $"/incidents/{Uri.EscapeDataString(id)}" : $"/incidents?zone={Uri.EscapeDataString(z.ZoneId)}";
+
+    /// <summary>
+    /// The journal: the records of the zone level topic (the stream's start and ceiling changes, the zones' changes; newest
+    /// first, as the log gives them) and the job starts; newest first, at most <paramref name="max"/> rows. A ceiling change
+    /// shows the levels of the stream and takes its reason from the thresholds of the level settings; DETAILED is a level of
+    /// a zone, so the ceiling DETAILED is the stream level CONTEXT.
+    /// </summary>
+    internal static List<JournalRow> BuildJournal(
+        IReadOnlyList<ZoneLevelChange> changes,
+        IReadOnlyList<JobRun> runs,
+        LevelSettings settings,
+        string mode,
+        int max)
+    {
+        var pair = settings.ThresholdsFor(mode) ?? settings.Backpressure;
+        var scheduled = mode == LevelSettings.ModeScheduled;
+        var rows = new List<JournalRow>();
+        foreach (var c in changes)
+        {
+            switch (c.Kind)
+            {
+                case "CEILING":
+                    rows.Add(new JournalRow(c.At, c.From, c.To,
+                        LevelReasons.For(CeilingOf(c.From), CeilingOf(c.To), scheduled, pair.ToSummary, pair.ToNone, settings.EscalatePolls, settings.CooldownPolls)));
+                    break;
+                case "ZONE":
+                    // a record that changes nothing (DEFERRED_*, SLOT_FREED) shows the level once
+                    rows.Add(new JournalRow(c.At, c.From == c.To ? null : c.From, c.To, new LevelReason(c.Reason), c.ZoneId, c.CloseReason));
+                    break;
+                default:
+                    rows.Add(new JournalRow(c.At, null, c.To, new LevelReason(c.Reason)));
+                    break;
+            }
+        }
+        for (var i = 0; i < runs.Count; i++)
+        {
+            rows.Add(new JournalRow(runs[i].StartedAt, null, null, new LevelReason(i == 0 ? JobStarted : RestartCode(runs[i]))));
+        }
+        return [.. rows.OrderByDescending(r => r.At).Take(max)];
+    }
+
+    private static string RestartCode(JobRun run) => run.Cause switch
+    {
+        RestartCauses.Mode => JobRestartedMode,
+        RestartCauses.Settings => JobRestartedSettings,
+        _ => JobRestarted
+    };
+
+    private static string CeilingOf(string streamLevel) => streamLevel == Levels.Context ? Levels.Detailed : streamLevel;
+
+    private string ReasonText(JournalRow row) => row.Reason.Code switch
+    {
+        LevelReasons.Above => TCount("overview.reason.above", row.Reason.Polls, ("threshold", Num(row.Reason.Threshold, 2)), ("n", row.Reason.Polls)),
+        LevelReasons.Below => TCount("overview.reason.below", row.Reason.Polls, ("threshold", Num(row.Reason.Threshold, 2)), ("n", row.Reason.Polls)),
+        LevelReasons.Schedule => T("overview.reason.schedule"),
+        JobRestarted => T("overview.reason.jobRestarted"),
+        JobRestartedMode => T("overview.reason.jobRestarted.mode"),
+        JobRestartedSettings => T("overview.reason.jobRestarted.settings"),
+        JobStarted => T("overview.reason.jobStarted"),
+        "MANUAL_CLOSE" when row.CloseReason is { } why && Lang.Has("incident.closeReason." + why) =>
+            T("overview.reason.MANUAL_CLOSE.reason", ("reason", T("incident.closeReason." + why))),
+        var code => Lang.Has("overview.reason." + code) ? T("overview.reason." + code) : code
+    };
+
+    private long RunMinutes(JobRun run) => Math.Max(0, (_now - run.StartedAt) / 60_000);
+
+    /// <summary>The device count and the open incidents; a dash stays for the one the storage did not answer.</summary>
+    private async Task LoadCountsAsync()
+    {
+        try
+        {
+            _devices = await Devices.CountAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+        }
+        try
+        {
+            _openIncidents = (await Incidents.ListAsync(null, IncidentStatuses.Open, null, IncidentStore.MaxLimit, CancellationToken.None)).Count;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RefreshLoopAsync()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
+        try
+        {
+            while (await _timer.WaitForNextTickAsync())
+            {
+                await LoadCountsAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public override void Dispose()
+    {
+        _timer?.Dispose();
+        base.Dispose();
+    }
+}

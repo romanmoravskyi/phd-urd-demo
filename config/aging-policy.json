@@ -1,0 +1,8 @@
+{
+  "stages": [
+    { "id": "R1", "from": "DETAILED", "to": "SUMMARY", "age": "1d" },
+    { "id": "R2", "from": "SUMMARY", "to": "AGGREGATE", "age": "2d" },
+    { "id": "R3", "from": "AGGREGATE", "to": "TOMBSTONE", "age": "3d" }
+  ],
+  "aggregateInterval": "5m"
+}
