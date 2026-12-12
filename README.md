@@ -23,6 +23,39 @@ no measured numbers. All data in the repository is synthetic.
 > Do not expose any of these ports, and do not set `ASPNETCORE_URLS` to `0.0.0.0` or another public
 > interface.
 
+## Research context
+
+The demo belongs to the PhD dissertation by Roman Moravskyi, "Methods and tools for data-provenance
+control in distributed stream-processing software systems" («Методи та засоби керування
+простежуваністю даних у розподілених програмних системах потокового оброблення», Lviv Polytechnic
+National University, scientific supervisor Ye. V. Levus). The dissertation describes the demo in
+subsection 4.6. It runs on [URD](https://github.com/romanmoravskyi/phd-urd), the provenance-control
+framework of the dissertation, and adapts the methods of these publications:
+
+- R. Moravskyi, Y. Levus. Analysis of Real-Time Processing Approaches for Large Data Volumes in
+  Metering Infrastructure. *Journal of Lviv Polytechnic National University: Information Systems
+  and Networks*, no. 15, pp. 169–183, 2024. doi:10.23939/sisn2024.15.169
+  (the review behind the problem: streams of readings from metering networks)
+- R. Moravskyi, Y. Levus. Development of an Adaptive Data Provenance Control Method for
+  Resource-Aware Real-Time Stream Processing. *Technology Audit and Production Reserves*,
+  vol. 3, no. 2(89), pp. 60–65, 2026. doi:10.15587/2706-5448.2026.362294
+  (the levels of provenance detail and the controller that lowers them under load)
+- R. Moravskyi, Y. Levus. Control Signal Selection for Real-Time Provenance-Granularity in
+  Apache Flink. IEEE 20th International Conference on Computer Science and Information
+  Technologies (CSIT 2026), accepted.
+  (the backpressure signal of the storage path that the controller reads)
+- R. Moravskyi, Y. Levus. Improvement of a Data Provenance Storage Method by Staged Reduction of
+  Detail in Stored Records. *Information Technology: Computer Science, Software Engineering and
+  Cyber Security*, no. 4, pp. 308–315, 2026. doi:10.32782/IT/2026-4-32
+  (the staged aging of stored provenance: detailed, summarised, aggregated, deleted with an audit record)
+- R. Moravskyi, Y. Levus. Improvement of a Lifecycle Control Method for Provenance Metadata
+  Indices in Stream Processing Software. *Scientific Bulletin of UNFU* («Науковий вісник НЛТУ
+  України»), vol. 37, no. 1, 2027, accepted.
+  (one index per episode of detailed collection, sealed when the episode ends)
+
+The demo adapts these methods for the show; its values are settings of this build, not the
+published results.
+
 ## Prerequisites
 
 - Docker with Compose v2 (`docker compose`); about 8 GB of memory for the containers
