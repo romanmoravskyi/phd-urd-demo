@@ -196,7 +196,7 @@ h1:focus, main:focus { outline: none; }
   background: var(--surface); color: var(--text); border: 0; cursor: pointer;
 }
 .seg button + button { border-left: 1px solid var(--stroke); }
-.seg button:hover:not(:disabled) { background: var(--surface-hover); }
+.seg button:not(.on):hover:not(:disabled) { background: var(--surface-hover); }
 .seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .seg button:disabled { cursor: default; opacity: .6; }
 .seg button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
