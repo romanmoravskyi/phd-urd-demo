@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Demo.Contracts;
+using Demo.Web.Components.Pages;
 using Demo.Web.Incidents;
 using Demo.Web.Live;
 using Microsoft.AspNetCore.Builder;
@@ -273,6 +274,20 @@ public sealed class IncidentTests
         Assert.False(await poller.PollOnceAsync(CancellationToken.None));
 
         Assert.Equal(1, count);
+    }
+
+    [Theory]
+    [InlineData("OPEN", null, true)]
+    [InlineData("CLOSED", 0, true)]
+    [InlineData("CLOSED", 299, true)]
+    [InlineData("CLOSED", 300, false)]
+    [InlineData("CLOSED", null, false)]
+    public void TheCardFollowsAnIncidentForFiveMinutesAfterTheClosing(string status, int? secondsAgo, bool follows)
+    {
+        var now = DateTimeOffset.FromUnixTimeMilliseconds(1_800_000_000_000);
+        long? closedAt = secondsAgo is { } s ? now.AddSeconds(-s).ToUnixTimeMilliseconds() : null;
+
+        Assert.Equal(follows, IncidentPage.ExpectsWindows(status, closedAt, now));
     }
 
     [Fact]

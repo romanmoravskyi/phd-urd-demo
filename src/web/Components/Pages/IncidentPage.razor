@@ -51,7 +51,7 @@ else
             </div>
         }
     </div>
-    @if (_closeCode is { } code)
+    @if (_closeCode is { } code && Status == IncidentStatuses.Open)
     {
         <p class="form-msg" data-state="@(code == "sent" ? null : "error")" role="status">@T(IncidentCommands.TextKey(code))</p>
     }
@@ -383,6 +383,10 @@ else
     private long? _selected;
     private WindowProvenanceAnswer? _answer;
     private bool _answerError;
+    private int _answerReads;
+    private bool _loading;
+    private bool _loadAgain;
+    private bool _stale;
     private readonly HashSet<string> _expanded = [];
     private bool _dialog;
     private string? _choice;
@@ -424,6 +428,7 @@ else
             _cells = [];
             _selected = null;
             _answer = null;
+            _answerReads++;
             _closeSent = false;
             _closeCode = null;
             _loadStatus = LoadStatus.Loading;
@@ -440,12 +445,28 @@ else
             {
                 _ = InvokeAsync(LoadAsync);
             }
+            else if (e.Name is "aging" or "storage")
+            {
+                // records of an episode moved or were deleted, so an answer already on the screen is read again too
+                _stale = true;
+                _ = InvokeAsync(LoadAsync);
+            }
         });
         await LoadAsync();
         _ = RefreshLoopAsync();
     }
 
-    /// <summary>New windows reach an open incident every minute; the strip and a window still pending are read again every few seconds.</summary>
+    /// <summary>Windows that end around the closing reach the storage after it, later still when the storage is slow.</summary>
+    private static readonly TimeSpan FollowClosed = TimeSpan.FromMinutes(5);
+
+    /// <summary>Whether new windows of the incident may still arrive: it is open or was closed a few minutes ago.</summary>
+    internal static bool ExpectsWindows(string status, long? closedAt, DateTimeOffset now) =>
+        status == IncidentStatuses.Open || (closedAt is { } at && now.ToUnixTimeMilliseconds() - at < FollowClosed.TotalMilliseconds);
+
+    /// <summary>
+    /// New windows reach an open incident every minute, and a closed one for a few minutes more; the strip, a window still
+    /// pending and a read that failed are repeated every few seconds.
+    /// </summary>
     private async Task RefreshLoopAsync()
     {
         _timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
@@ -453,7 +474,8 @@ else
         {
             while (await _timer.WaitForNextTickAsync(_cts.Token))
             {
-                if (Status == IncidentStatuses.Open || _answer is null or { Answer: WindowAnswers.Pending })
+                if (_stale || _answer is null or { Answer: WindowAnswers.Pending }
+                    || ExpectsWindows(Status, IncidentStore.Long(_incident ?? default, "closedAt"), DateTimeOffset.UtcNow))
                 {
                     await InvokeAsync(LoadAsync);
                 }
@@ -464,12 +486,42 @@ else
         }
     }
 
+    /// <summary>One load at a time: a call that comes during a load makes it run once more, so a burst of events costs two loads.</summary>
     private async Task LoadAsync()
     {
-        _loadedId = IncidentId;
+        _loadAgain = true;
+        if (_loading)
+        {
+            return;
+        }
+        _loading = true;
         try
         {
-            if (await Store.GetAsync(IncidentId, _cts.Token) is not { } doc)
+            while (_loadAgain && !_cts.IsCancellationRequested)
+            {
+                _loadAgain = false;
+                await LoadOnceAsync();
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadOnceAsync()
+    {
+        var id = _loadedId = IncidentId;
+        var stale = _stale;
+        _stale = false;
+        try
+        {
+            var found = await Store.GetAsync(id, _cts.Token);
+            if (id != IncidentId)
+            {
+                return;
+            }
+            if (found is not { } doc)
             {
                 _incident = null;
                 _loadStatus = LoadStatus.NotFound;
@@ -481,7 +533,7 @@ else
             _episodes = ReadEpisodes(doc);
             await LoadStagesAsync();
             await LoadWindowsAsync(doc);
-            if (_selected is not null && (_answer is null or { Answer: WindowAnswers.Pending }))
+            if (_selected is not null && (stale || _answer is null or { Answer: WindowAnswers.Pending }))
             {
                 await LoadAnswerAsync();
             }
@@ -492,6 +544,7 @@ else
             {
                 return;
             }
+            _stale |= stale;
             _loadStatus = _incident is null ? LoadStatus.Error : _loadStatus;
         }
         StateHasChanged();
@@ -534,6 +587,7 @@ else
             {
                 throw;
             }
+            _stale = true;
         }
     }
 
@@ -549,6 +603,10 @@ else
         var from = Math.Max(0, openedAt - 3 * width);
         var to = (closed ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) + width;
         var found = await ZoneWindowReader.WindowsAsync(ZoneId, from, to, _cts.Token);
+        if (_loadedId != IncidentId)
+        {
+            return;
+        }
         var rows = found.Select(d => ToWindow(d, width)).OrderBy(w => w.Start).ToList();
         var cause = IncidentStore.Str(doc, "cause");
         bool HasCause(WindowRow w) => cause is not null && w.Causes.Contains(cause);
@@ -600,27 +658,36 @@ else
     {
         _selected = start;
         _answer = null;
+        _answerError = false;
         await LoadAnswerAsync();
     }
 
+    /// <summary>Reads the answer of the selected window; the one on the screen stays until the new one is there. Only the latest read counts.</summary>
     private async Task LoadAnswerAsync()
     {
         if (_selected is not { } start)
         {
             return;
         }
+        var read = ++_answerReads;
         try
         {
-            _answer = await Windows.AnswerAsync(IncidentId, start, _cts.Token);
+            var answer = await Windows.AnswerAsync(IncidentId, start, _cts.Token);
+            if (read != _answerReads)
+            {
+                return;
+            }
+            _answer = answer;
             _answerError = false;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            if (_cts.IsCancellationRequested)
+            if (_cts.IsCancellationRequested || read != _answerReads)
             {
                 return;
             }
-            _answerError = true;
+            _stale = true;
+            _answerError = _answer is null or { Answer: WindowAnswers.Pending };
         }
         StateHasChanged();
     }

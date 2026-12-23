@@ -361,6 +361,26 @@ public sealed class WindowProvenanceTests
     }
 
     [Fact]
+    public async Task WhileAStepBuildsTheAggregatedIndexTheWindowStaysSummarised()
+    {
+        await using var rig = await StartAsync(os =>
+        {
+            Incident(os);
+            WindowResult(os, 10 * Minute, "DETAILED");
+            os.Add("provenance-aged-summary-ep-z017-0001", "s1", new { zoneId = "017", episodeSeq = 1, deviceId = "P-017-1", windowStart = 10 * Minute, readingCount = 7 });
+            os.Add("provenance-aged-aggregate-ep-z017-0001", "a1", new { zoneId = "017", episodeSeq = 1, deviceId = "P-017-1", bucketStart = 10 * Minute });
+        });
+
+        var (_, during) = await GetAsync(rig, 10 * Minute);
+        rig.Os.Indices.Remove("provenance-aged-summary-ep-z017-0001");
+        var (_, after) = await GetAsync(rig, 10 * Minute);
+
+        Assert.Equal("summary", during.GetProperty("stage").GetString());
+        Assert.Equal(1, during.GetProperty("summaryRecords").GetArrayLength());
+        Assert.Equal("aggregate", after.GetProperty("stage").GetString());
+    }
+
+    [Fact]
     public async Task AContextWindowBeforeTheFirstEpisodeAnswersFromTheSummaryIndex()
     {
         await using var rig = await StartAsync(os =>
