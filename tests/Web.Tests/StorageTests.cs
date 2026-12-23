@@ -723,6 +723,23 @@ public sealed class StorageTests
     public void TheStateOfADeletedEpisodeSaysWhoDeletedIt(string stage, string? deletedBy, string key) =>
         Assert.Equal(key, EpisodeStages.LabelKey(stage, deletedBy));
 
+    [Theory]
+    [InlineData(EpisodeStages.Writing, 3)]
+    [InlineData(EpisodeStages.Sealing, 3)]
+    [InlineData(EpisodeStages.Detailed, 3)]
+    [InlineData(EpisodeStages.Summary, 2)]
+    [InlineData(EpisodeStages.Aggregate, 1)]
+    [InlineData(EpisodeStages.Deleted, 0)]
+    public void TheFilledBarsAreTheDetailThatRemains(string stage, int bars) =>
+        Assert.Equal(bars, EpisodeStages.DetailLeft(stage));
+
+    [Fact]
+    public void TheLadderIsDrawnFromTheDetailThatRemainsAndStaysDecorative()
+    {
+        var page = File.ReadAllText(Path.Combine(TestHelpers.RepoRoot(), "src", "web", "Components", "Pages", "StoragePage.razor"));
+        Assert.Matches(@"<span class=""ladder"" aria-hidden=""true"">\s*@for \(var i = 1; i <= EpisodeStages\.FullDetail; i\+\+\)\s*\{\s*<span class=""@\(i <= EpisodeStages\.DetailLeft\(r\.Stage\) \? ""on"" : null\)""></span>", page);
+    }
+
     [Fact]
     public async Task TheRowOfARecordWrittenByTheThirdStepCarriesAging()
     {

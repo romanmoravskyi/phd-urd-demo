@@ -1,8 +1,10 @@
-/* the Storage table: the ladder of four bars shows the storage stage; a job restart reads grey. */
+/* the Storage table: the filled bars of the ladder show the detail that remains, none for a deleted episode; a job restart reads grey. */
 .episodes .restart { color: var(--text-2); }
 .ladder { display: inline-flex; gap: 4px; margin-right: 8px; vertical-align: middle; }
-.ladder span { width: 12px; height: 4px; border-radius: 2px; background: var(--stroke); }
-.ladder span.on { background: var(--accent-text); }
+.ladder span { box-sizing: border-box; width: 16px; height: 8px; border-radius: 2px; border: 1px solid var(--text-3); }
+.ladder span.on { background: var(--accent-text); border-color: var(--accent-text); }
+/* the dot of a written or sealing episode stays on one line with its word */
+.episodes .busy { white-space: nowrap; }
 .toast {
   position: fixed; right: 24px; bottom: 24px; z-index: 25; width: min(432px, calc(100vw - 48px)); box-sizing: border-box;
   padding: 12px 16px; background: var(--surface); color: var(--text); border-radius: 4px; box-shadow: var(--shadow-menu);

@@ -86,20 +86,20 @@ else
                             }
                         </td>
                         <td class="stage">
+                            <span class="ladder" aria-hidden="true">
+                                @for (var i = 1; i <= EpisodeStages.FullDetail; i++)
+                                {
+                                    <span class="@(i <= EpisodeStages.DetailLeft(r.Stage) ? "on" : null)"></span>
+                                }
+                            </span>
                             @if (r.Stage is EpisodeStages.Writing or EpisodeStages.Sealing)
                             {
-                                <span class="dot" data-state="@(r.Stage == EpisodeStages.Writing ? "up" : null)"></span>
+                                <span class="busy"><span class="dot" data-state="@(r.Stage == EpisodeStages.Writing ? "up" : null)"></span>@T(EpisodeStages.LabelKey(r.Stage, r.DeletedBy))</span>
                             }
                             else
                             {
-                                <span class="ladder" aria-hidden="true">
-                                    @for (var i = 1; i <= 4; i++)
-                                    {
-                                        <span class="@(i <= EpisodeStages.Rank(r.Stage) ? "on" : null)"></span>
-                                    }
-                                </span>
+                                @T(EpisodeStages.LabelKey(r.Stage, r.DeletedBy))
                             }
-                            @T(EpisodeStages.LabelKey(r.Stage, r.DeletedBy))
                             @if (r.Stage is EpisodeStages.Detailed or EpisodeStages.Summary or EpisodeStages.Aggregate)
                             {
                                 var job = r.JobCount is { } j ? Num(j) : Fmt.Dash;

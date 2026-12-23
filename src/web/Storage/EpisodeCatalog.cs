@@ -38,6 +38,18 @@ public static class EpisodeStages
         Deleted => 4,
         _ => 0
     };
+
+    /// <summary>The bars of the state ladder on the Storage page: all of them filled while the records are detailed.</summary>
+    public const int FullDetail = 3;
+
+    /// <summary>How many bars stay filled: the detail that remains, none for a deleted episode. An index that is written or being sealed holds detailed records.</summary>
+    public static int DetailLeft(string stage) => stage switch
+    {
+        Summary => 2,
+        Aggregate => 1,
+        Deleted => 0,
+        _ => FullDetail
+    };
 }
 
 /// <summary>
