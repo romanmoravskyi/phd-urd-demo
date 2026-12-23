@@ -388,6 +388,28 @@ public sealed class StorageTests
         Assert.Equal($"{Fmt.Time(earlier, "uk")}–зараз", Components.Pages.StoragePage.Bounds(Row(EpisodeStages.Writing, earlier, null), "uk", "зараз", now));
     }
 
+    [Theory]
+    [InlineData(32, 208, null)]
+    [InlineData(32, 0, null)]
+    [InlineData(1, 4040, 4040L)]
+    [InlineData(32, 25597, 25597L)]
+    [InlineData(0, 208, 208L)]
+    public void ASizeOfAnEmptyIndexIsNotTheSizeOfOneWithRecords(long docs, long bytes, long? size) =>
+        Assert.Equal(size, EpisodeCatalog.KnownSize(docs, bytes));
+
+    [Fact]
+    public async Task ARowHasNoSizeWhileTheStoreStillReportsTheOneOfAnEmptyIndex()
+    {
+        var (catalog, os) = Build();
+        var index = os.Add("provenance-aged-summary-ep-z017-0001", 32, Meta("z017-0001", 1, 2, "CLEAN_WINDOWS"));
+        index.Bytes = 208;
+        var row = Assert.Single(await Rows(catalog));
+        Assert.Equal((32L, (long?)null), (row.Docs, row.Bytes));
+
+        index.Bytes = 25597;
+        Assert.Equal(25597L, Assert.Single(await Rows(catalog)).Bytes);
+    }
+
     [Fact]
     public async Task AnIndexThatStillExistsWinsOverTheDeletionRecord()
     {
