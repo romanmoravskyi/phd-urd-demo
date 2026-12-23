@@ -77,6 +77,10 @@ else
             {
                 <div class="stat"><span class="label">@T("incidentCard.reason.drop")</span><span class="value">@Fmt.Percent(drop, Lang.Current, 1)</span></div>
             }
+            @if (_sensor is { } sensor)
+            {
+                <div class="stat"><span class="label">@T("incidentCard.reason.sensor")</span><span class="value">@sensor.DeviceId, @Signed(sensor.Pct)</span></div>
+            }
             @if (rw.SensorsUsable is { } usable && rw.SensorsTotal is { } total)
             {
                 <div class="stat"><span class="label">@T("incidentCard.reason.sensors")</span><span class="value">@T("incidentCard.sensors", ("usable", usable), ("total", total))</span></div>
@@ -380,6 +384,7 @@ else
     private IReadOnlyDictionary<string, Demo.Web.Storage.EpisodeRow> _stages = new Dictionary<string, Demo.Web.Storage.EpisodeRow>();
     private IReadOnlyList<WindowStrip.Cell> _cells = [];
     private WindowRow? _reason;
+    private DeviatingSensor? _sensor;
     private long? _selected;
     private WindowProvenanceAnswer? _answer;
     private bool _answerError;
@@ -625,6 +630,9 @@ else
         var head = first > 0 && !HasCause(rows[first - 1]) ? first - 1 : first;
         var shown = first < 0 ? new List<WindowRow>() : rows.Skip(head).ToList();
         _reason = shown.FirstOrDefault(w => cause is not null && w.Causes.Contains(cause));
+        _sensor = cause == "SENSOR_DEVIATION" && _reason is { } reason
+            ? DeviatingSensor.Of(found.FirstOrDefault(d => IncidentStore.Long(d, "windowStart") == reason.Start))
+            : null;
         int? prev = null;
         var cells = new List<WindowStrip.Cell>();
         foreach (var w in shown)
@@ -771,6 +779,9 @@ else
         var reason = IncidentStore.Str(doc, "closeReason") is { } cr && Lang.Has("incident.closeReason." + cr) ? T("incident.closeReason." + cr) : Fmt.Dash;
         return T("incidentList.closedBy." + by, ("reason", reason));
     }
+
+    /// <summary>A deviation with its sign: "−22 %" below the median, "+22 %" above it.</summary>
+    private string Signed(double pct) => (pct < 0 ? "−" : "+") + Fmt.Percent(Math.Abs(pct), Lang.Current);
 
     private string FlagWord(string? flag) => flag is not null && Lang.Has("answer.flag." + flag) ? T("answer.flag." + flag) : Fmt.Dash;
 

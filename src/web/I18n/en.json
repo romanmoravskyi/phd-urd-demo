@@ -293,6 +293,7 @@
   "incidentCard.reason.zoneMean": "Mean pressure of the zone, bar",
   "incidentCard.reason.baseline": "Reference mean, bar",
   "incidentCard.reason.drop": "Drop",
+  "incidentCard.reason.sensor": "Sensor",
   "incidentCard.reason.sensors": "Usable sensors",
   "incidentCard.sensors": "{usable} of {total}",
   "incidentCard.strip": "Windows of the zone",

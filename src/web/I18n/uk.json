@@ -293,6 +293,7 @@
   "incidentCard.reason.zoneMean": "Середній тиск зони, бар",
   "incidentCard.reason.baseline": "Опорне середнє, бар",
   "incidentCard.reason.drop": "Падіння",
+  "incidentCard.reason.sensor": "Сенсор",
   "incidentCard.reason.sensors": "Придатних сенсорів",
   "incidentCard.sensors": "{usable} із {total}",
   "incidentCard.strip": "Вікна зони",
