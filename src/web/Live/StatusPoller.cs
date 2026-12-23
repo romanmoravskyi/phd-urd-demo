@@ -67,12 +67,13 @@ public sealed class StatusPoller(
             {
                 await PollOnceAsync(o, stoppingToken);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            catch (Exception ex)
             {
+                // any other failure costs this round only; an HttpClient timeout is an OperationCanceledException too
                 log.LogWarning("status poll: {Message}", ex.Message);
             }
             await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, o.PollSeconds)), stoppingToken);
@@ -151,7 +152,15 @@ public sealed class StatusPoller(
             }
         }
 
-        // OpenSearch and index generations
+        // Toxiproxy
+        var latency = await toxiproxy.GetLatencyAsync(o.ToxiproxyProxy, o.ToxicName, ct);
+        state.SetComponent(SystemComponents.Toxiproxy, latency is null ? ComponentStates.Down : ComponentStates.Up);
+        if (latency is not null)
+        {
+            state.SetSlowdown(latency > 0, latency.Value);
+        }
+
+        // OpenSearch and index generations; last, because a slow index list ends the round
         var osUp = await os.PingAsync(ct);
         state.SetComponent(SystemComponents.OpenSearch, osUp ? ComponentStates.Up : ComponentStates.Down);
         if (osUp)
@@ -164,14 +173,6 @@ public sealed class StatusPoller(
                 timeline.Add(TimelineKinds.GenerationOpened, levelLog.Current, now);
             }
             _generationCount = count;
-        }
-
-        // Toxiproxy
-        var latency = await toxiproxy.GetLatencyAsync(o.ToxiproxyProxy, o.ToxicName, ct);
-        state.SetComponent(SystemComponents.Toxiproxy, latency is null ? ComponentStates.Down : ComponentStates.Up);
-        if (latency is not null)
-        {
-            state.SetSlowdown(latency > 0, latency.Value);
         }
     }
 
