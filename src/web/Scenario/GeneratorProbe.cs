@@ -5,10 +5,11 @@ using Microsoft.Extensions.Options;
 namespace Demo.Web.Scenario;
 
 /// <summary>
-/// The reading stream as the Stand page sees it after a web app restart. The app learns that the stream runs from its own
-/// start button, which a restart forgets; while the generator state is unknown this probe looks at the readings topic
-/// twice, a poll apart, and calls the stream running when the topic grew. It never says stopped: a topic that does not
-/// grow leaves the state unknown, as before. Like the consumers it stays closed while a reset recreates the topics.
+/// The reading stream as the Stand page sees it. The app learns that the stream runs from its own start button, which a
+/// web app restart forgets and which does not tell when the generator dies. This probe looks at the readings topic
+/// twice, a poll apart: an unknown stream is running when the topic grew, and a running one is unknown again when the
+/// topic did not grow in <see cref="StallsToUnknown"/> looks in a row (a generator just started needs a moment). It
+/// never says stopped. Like the consumers it stays closed while a reset recreates the topics.
 /// </summary>
 public sealed class GeneratorProbe(
     SystemState state,
@@ -17,18 +18,63 @@ public sealed class GeneratorProbe(
     IOptions<DemoOptions> options,
     ILogger<GeneratorProbe> log) : BackgroundService
 {
-    private const int MaxPartitions = 64;
+    private const int StallsToUnknown = 2;
+    private static readonly TimeSpan BrokerTimeout = TimeSpan.FromSeconds(5);
+    private int _stalls;
+    private volatile bool _looked;
 
-    /// <summary>Marks the stream running when the topic's end moved forward between two looks; true when it did.</summary>
+    /// <summary>
+    /// The first look since the web app started has finished, with or without an answer from the broker. It stays true
+    /// after a reset, which removes the generator: the stream can be started at once then.
+    /// </summary>
+    public bool FirstLookDone => _looked;
+
+    /// <summary>
+    /// Whether a start would or could replace a running stream: it runs, or the app has just started and has not looked
+    /// yet. <paramref name="firstLookDone"/> is read before the state, so the end of the first look is not missed.
+    /// </summary>
+    public static bool BlocksStart(bool firstLookDone, SystemState state) =>
+        state.Snapshot.GetValueOrDefault(SystemComponents.Generator) switch
+        {
+            ComponentStates.Up => true,
+            ComponentStates.Unknown => !firstLookDone,
+            _ => false
+        };
+
+    /// <summary>Notes the end of a look; the first one is published, so an open page enables its start button.</summary>
+    public void NoteLook()
+    {
+        if (!_looked)
+        {
+            _looked = true;
+            hub.Publish("generator", new { looked = true });
+        }
+    }
+
+    /// <summary>
+    /// Takes the topic's end before and after one look and moves the generator state between unknown and running; true
+    /// when it changed. No answer from the broker says nothing about the stream.
+    /// </summary>
     public bool Apply(long? before, long? after)
     {
-        if (before is not { } b || after is not { } a || a <= b
-            || state.Snapshot.GetValueOrDefault(SystemComponents.Generator) != ComponentStates.Unknown)
+        if (before is not { } b || after is not { } a)
         {
             return false;
         }
-        state.SetComponent(SystemComponents.Generator, ComponentStates.Up);
-        hub.Publish("generator", new { state = "running" });
+        var current = state.Snapshot.GetValueOrDefault(SystemComponents.Generator);
+        _stalls = a <= b && current == ComponentStates.Up ? _stalls + 1 : 0;
+        if (a > b && current == ComponentStates.Unknown)
+        {
+            state.SetComponent(SystemComponents.Generator, ComponentStates.Up);
+            hub.Publish("generator", new { state = "running" });
+            return true;
+        }
+        if (_stalls < StallsToUnknown)
+        {
+            return false;
+        }
+        _stalls = 0;
+        state.SetComponent(SystemComponents.Generator, ComponentStates.Unknown);
         return true;
     }
 
@@ -40,7 +86,7 @@ public sealed class GeneratorProbe(
         {
             try
             {
-                if (state.Snapshot.GetValueOrDefault(SystemComponents.Generator) == ComponentStates.Unknown)
+                if (state.Snapshot.GetValueOrDefault(SystemComponents.Generator) != ComponentStates.Down)
                 {
                     await gate.WaitOpenAsync(stoppingToken);
                     using var run = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, gate.Token);
@@ -81,32 +127,44 @@ public sealed class GeneratorProbe(
             }
             if (Apply(before, EndOffset(consumer, o.ReadingsTopic)))
             {
-                log.LogInformation("the readings topic grows: the reading stream runs");
+                log.LogInformation("reading stream by the readings topic: {State}", state.Snapshot.GetValueOrDefault(SystemComponents.Generator));
             }
         }
         finally
         {
             gate.Exit();
+            NoteLook();
         }
     }
 
-    /// <summary>The sum of the high watermarks of the topic's partitions; null when the broker or the topic does not answer.</summary>
+    /// <summary>The end of the whole topic; null when the broker does not answer for it or for one of its partitions.</summary>
     private static long? EndOffset(IConsumer<Ignore, Ignore> consumer, string topic)
     {
-        long sum = 0;
-        var any = false;
-        for (var p = 0; p < MaxPartitions; p++)
+        try
         {
-            try
-            {
-                sum += consumer.QueryWatermarkOffsets(new TopicPartition(topic, p), TimeSpan.FromSeconds(5)).High.Value;
-                any = true;
-            }
-            catch (KafkaException)
-            {
-                break;
-            }
+            using var admin = new DependentAdminClientBuilder(consumer.Handle).Build();
+            var info = admin.GetMetadata(topic, BrokerTimeout).Topics.Single();
+            return info.Error.IsError
+                ? null
+                : SumEnds(info.Partitions.Select(p => p.PartitionId).ToList(),
+                    p => consumer.QueryWatermarkOffsets(new TopicPartition(topic, p), BrokerTimeout).High.Value);
         }
-        return any ? sum : null;
+        catch (KafkaException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The sum of the partition ends; null when one is missing, since a partial sum would read as a topic that shrank.</summary>
+    internal static long? SumEnds(IReadOnlyList<int> partitions, Func<int, long> end)
+    {
+        try
+        {
+            return partitions.Count == 0 ? null : partitions.Sum(end);
+        }
+        catch (KafkaException)
+        {
+            return null;
+        }
     }
 }

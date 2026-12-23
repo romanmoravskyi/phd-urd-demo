@@ -388,6 +388,28 @@ public sealed class StorageTests
         Assert.Equal($"{Fmt.Time(earlier, "uk")}–зараз", Components.Pages.StoragePage.Bounds(Row(EpisodeStages.Writing, earlier, null), "uk", "зараз", now));
     }
 
+    [Theory]
+    [InlineData(32, 208, null)]
+    [InlineData(32, 0, null)]
+    [InlineData(1, 4040, 4040L)]
+    [InlineData(32, 25597, 25597L)]
+    [InlineData(0, 208, 208L)]
+    public void ASizeOfAnEmptyIndexIsNotTheSizeOfOneWithRecords(long docs, long bytes, long? size) =>
+        Assert.Equal(size, EpisodeCatalog.KnownSize(docs, bytes));
+
+    [Fact]
+    public async Task ARowHasNoSizeWhileTheStoreStillReportsTheOneOfAnEmptyIndex()
+    {
+        var (catalog, os) = Build();
+        var index = os.Add("provenance-aged-summary-ep-z017-0001", 32, Meta("z017-0001", 1, 2, "CLEAN_WINDOWS"));
+        index.Bytes = 208;
+        var row = Assert.Single(await Rows(catalog));
+        Assert.Equal((32L, (long?)null), (row.Docs, row.Bytes));
+
+        index.Bytes = 25597;
+        Assert.Equal(25597L, Assert.Single(await Rows(catalog)).Bytes);
+    }
+
     [Fact]
     public async Task AnIndexThatStillExistsWinsOverTheDeletionRecord()
     {
@@ -723,6 +745,23 @@ public sealed class StorageTests
     public void TheStateOfADeletedEpisodeSaysWhoDeletedIt(string stage, string? deletedBy, string key) =>
         Assert.Equal(key, EpisodeStages.LabelKey(stage, deletedBy));
 
+    [Theory]
+    [InlineData(EpisodeStages.Writing, 3)]
+    [InlineData(EpisodeStages.Sealing, 3)]
+    [InlineData(EpisodeStages.Detailed, 3)]
+    [InlineData(EpisodeStages.Summary, 2)]
+    [InlineData(EpisodeStages.Aggregate, 1)]
+    [InlineData(EpisodeStages.Deleted, 0)]
+    public void TheFilledBarsAreTheDetailThatRemains(string stage, int bars) =>
+        Assert.Equal(bars, EpisodeStages.DetailLeft(stage));
+
+    [Fact]
+    public void TheLadderIsDrawnFromTheDetailThatRemainsAndStaysDecorative()
+    {
+        var page = File.ReadAllText(Path.Combine(TestHelpers.RepoRoot(), "src", "web", "Components", "Pages", "StoragePage.razor"));
+        Assert.Matches(@"<span class=""ladder"" aria-hidden=""true"">\s*@for \(var i = 1; i <= EpisodeStages\.FullDetail; i\+\+\)\s*\{\s*<span class=""@\(i <= EpisodeStages\.DetailLeft\(r\.Stage\) \? ""on"" : null\)""></span>", page);
+    }
+
     [Fact]
     public async Task TheRowOfARecordWrittenByTheThirdStepCarriesAging()
     {
@@ -741,5 +780,14 @@ public sealed class StorageTests
         var cell = page[page.IndexOf("<td class=\"episode\">", StringComparison.Ordinal)..];
         cell = cell[..cell.IndexOf("</td>", StringComparison.Ordinal)];
         Assert.Matches(@"if \(r\.Stage != EpisodeStages\.Deleted\)\s*\{\s*<span class=""mono index"" title=""@r\.Index""><span>@IndexHead\(r\.Index\)</span><span>@IndexTail\(r\.Index\)</span></span>\s*\}", cell);
+    }
+
+    [Fact]
+    public void TheActionCellOfADeletedRowStaysEmpty()
+    {
+        var page = File.ReadAllText(Path.Combine(TestHelpers.RepoRoot(), "src", "web", "Components", "Pages", "StoragePage.razor"));
+        var cell = page[page.IndexOf("<td class=\"act\">", StringComparison.Ordinal)..];
+        cell = cell[..cell.IndexOf("</td>", StringComparison.Ordinal)];
+        Assert.Matches(@"^<td class=""act"">\s*(@\*.*?\*@\s*)?@if \(r\.Stage != EpisodeStages\.Deleted\)\s*\{[\s\S]*storage\.export[\s\S]*storage\.delete[\s\S]*\}\s*$", cell);
     }
 }

@@ -58,7 +58,8 @@ public sealed class ScenarioService(
     ScenarioStateConsumer? scenarioStates = null,
     IKafkaJsonProducer? producer = null,
     StatusPoller? poller = null,
-    Demo.Web.Storage.AgingRunner? aging = null)
+    Demo.Web.Storage.AgingRunner? aging = null,
+    GeneratorProbe? probe = null)
 {
     private readonly DemoOptions _o = options.Value;
     private readonly ConcurrentDictionary<string, ActionResult> _states =
@@ -156,10 +157,15 @@ public sealed class ScenarioService(
     /// <summary>
     /// scripts/Start-Generator.ps1 builds the container command from the scenario file's generator
     /// block; the web app runs it when it exists and falls back to docker compose with the compose
-    /// file's placeholder command otherwise.
+    /// file's placeholder command otherwise. The script replaces a running generator, which would lose its
+    /// scenario, so a start is refused while the stream runs or may run (<see cref="GeneratorProbe.BlocksStart"/>).
     /// </summary>
     private async Task<string?> StartGeneratorAsync(CancellationToken ct)
     {
+        if (GeneratorProbe.BlocksStart(probe?.FirstLookDone ?? true, state))
+        {
+            return "action_failed";
+        }
         var script = _o.ResolvePath(_o.GeneratorScript);
         var result = File.Exists(script)
             ? await processes.RunAsync(Shell(), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], _o.RepoRootAbsolute, TimeSpan.FromMinutes(5), ct)
@@ -174,6 +180,8 @@ public sealed class ScenarioService(
         }
         // the script output goes to the log only, never to a page
         log.LogInformation("generator start: {Output}", result.Output);
+        // the new generator runs no scenario, whatever the one before it left on the state topic
+        scenarioStates?.Forget();
         state.SetComponent(SystemComponents.Generator, ComponentStates.Up);
         hub.Publish("generator", new { state = "running" });
         timeline.Add(TimelineKinds.GeneratorStarted, levelLog.Current, Now());

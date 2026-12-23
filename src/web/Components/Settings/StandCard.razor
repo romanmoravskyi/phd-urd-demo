@@ -7,11 +7,12 @@
 @inject IncidentCommands Commands
 @inject ScenarioConfig Config
 @inject SystemState State
+@inject GeneratorProbe Probe
 
 @* the «Стенд» card on /control: the presenter's controls; the only place demo wording may appear (control.*) *@
 <div class="stand">
     <div class="stand-row">
-        <FluentButton Appearance="Appearance.Neutral" Disabled="@AnyRunning" Loading="@Running(ScenarioActions.StartGenerator)"
+        <FluentButton Appearance="Appearance.Neutral" Disabled="@(AnyRunning || StartBlocked)" Loading="@Running(ScenarioActions.StartGenerator)"
                       OnClick="@(() => RunAsync(ScenarioActions.StartGenerator, null))">
             <svg class="btn-icon" slot="start" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg>
             @T("control.start")
@@ -72,9 +73,13 @@
 
     private bool ScenarioRunning => ScenarioStates.IsRunning(Now());
 
+    /// <summary>A second start would replace the running generator and lose its scenario, so the start button waits for the stream to end.</summary>
+    private bool StartBlocked => GeneratorProbe.BlocksStart(Probe.FirstLookDone, State);
+
+    private bool StreamRunning => State.Snapshot.GetValueOrDefault(SystemComponents.Generator) == ComponentStates.Up;
+
     /// <summary>The scenario buttons need the reading stream and no scenario in progress.</summary>
-    private bool CanStartScenario => !AnyRunning && !ScenarioRunning
-        && State.Snapshot.GetValueOrDefault(SystemComponents.Generator) == ComponentStates.Up;
+    private bool CanStartScenario => !AnyRunning && !ScenarioRunning && StreamRunning;
 
     /// <summary>The time from the scenario start as m:ss.</summary>
     internal static string Elapsed(long seconds) => $"{seconds / 60}:{seconds % 60:00}";
@@ -113,7 +118,7 @@
     {
         get
         {
-            // the app knows the stream only from its own start button and failures; unknown (after an app restart) says nothing
+            // from the start button and the probe of the readings topic; unknown (after an app restart, or when the readings stop) says nothing
             var generator = State.Snapshot.GetValueOrDefault(SystemComponents.Generator) switch
             {
                 ComponentStates.Up => T("control.status.running"),

@@ -42,6 +42,12 @@ public sealed class ScenarioStateConsumer(
     /// </summary>
     public bool IsRunning(long nowMs) => Current is { State: ScenarioStates.Started } c && nowMs < c.StartedAt + c.DurationSec * 1000L;
 
+    /// <summary>Drops the scenario of a generator that is gone; the offsets stay, so a recreated topic is still noticed.</summary>
+    public void Forget()
+    {
+        lock (_lock) { _current = null; }
+    }
+
     public void Clear()
     {
         lock (_lock)

@@ -227,13 +227,14 @@ public sealed class WindowProvenance(IOpenSearchClient os, IncidentStore inciden
             return EpisodeStages.Deleted;
         }
         var any = new { size = 1, query = new { match_all = new { } } };
-        if (await os.SearchAsync(EpisodeCatalog.AgedAggregatePrefix + key, any, ct) is { Hits.Count: > 0 })
-        {
-            return EpisodeStages.Aggregate;
-        }
+        // while a step runs both indices exist and the new one is not complete: the window stays on the earlier stage
         if (await os.SearchAsync(EpisodeCatalog.AgedSummaryPrefix + key, any, ct) is { Hits.Count: > 0 })
         {
             return EpisodeStages.Summary;
+        }
+        if (await os.SearchAsync(EpisodeCatalog.AgedAggregatePrefix + key, any, ct) is { Hits.Count: > 0 })
+        {
+            return EpisodeStages.Aggregate;
         }
         return null;
     }

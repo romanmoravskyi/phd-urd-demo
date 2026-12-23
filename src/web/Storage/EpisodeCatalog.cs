@@ -38,6 +38,18 @@ public static class EpisodeStages
         Deleted => 4,
         _ => 0
     };
+
+    /// <summary>The bars of the state ladder on the Storage page: all of them filled while the records are detailed.</summary>
+    public const int FullDetail = 3;
+
+    /// <summary>How many bars stay filled: the detail that remains, none for a deleted episode. An index that is written or being sealed holds detailed records.</summary>
+    public static int DetailLeft(string stage) => stage switch
+    {
+        Summary => 2,
+        Aggregate => 1,
+        Deleted => 0,
+        _ => FullDetail
+    };
 }
 
 /// <summary>
@@ -120,6 +132,18 @@ public sealed partial class EpisodeCatalog(IOpenSearchAdmin os, IOptions<DemoOpt
     /// <summary>Set by the aging runner while a step runs; a delete is refused with the busy code meanwhile.</summary>
     public volatile bool AgingBusy;
 
+    /// <summary>
+    /// No index with a record is this small. An empty index is one commit file of 208 bytes; one record already adds a
+    /// segment of several kilobytes (OpenSearch 2.15).
+    /// </summary>
+    private const long SmallestWithRecords = 1024;
+
+    /// <summary>
+    /// The size of an index, or null while it cannot be right yet. OpenSearch counts the records live but caches the size
+    /// for 10 s (index.store.stats_refresh_interval), so an index that just got its first records still reports the size of an empty one.
+    /// </summary>
+    public static long? KnownSize(long docs, long bytes) => docs > 0 && bytes < SmallestWithRecords ? null : bytes;
+
     /// <summary>The parts of a live episode index name; null for any other name.</summary>
     public static EpisodeName? Parse(string index)
     {
@@ -177,7 +201,7 @@ public sealed partial class EpisodeCatalog(IOpenSearchAdmin os, IOptions<DemoOpt
             var isClosed = stage is EpisodeStages.Detailed or EpisodeStages.Summary or EpisodeStages.Aggregate;
             var deletable = isClosed && !AgingBusy;
             Offer(new EpisodeRow(name.EpisodeKey, name.ZoneId, name.EpisodeSeq,
-                Str(meta, "incidentId") ?? inc?.IncidentId, s.Index, stage, s.Docs, s.Bytes,
+                Str(meta, "incidentId") ?? inc?.IncidentId, s.Index, stage, s.Docs, KnownSize(s.Docs, s.Bytes),
                 Long(meta, "startedAt") ?? inc?.StartedAt, Long(meta, "endedAt") ?? inc?.EndedAt,
                 Long(meta, "firstWindowStart"), Long(meta, "lastWindowEnd"),
                 Str(meta, "closedBy") ?? inc?.ClosedBy, Str(meta, "closedByLevel") ?? inc?.ClosedByLevel,
