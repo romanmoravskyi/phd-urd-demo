@@ -150,6 +150,60 @@ public sealed class ScenarioServiceTests
     }
 
     [Fact]
+    public async Task ARunningStreamIsNotStartedAgainUntilItEnds()
+    {
+        var r = Build();
+        await r.Service.RunAsync(ScenarioActions.StartGenerator, CancellationToken.None);
+        var second = await r.Service.RunAsync(ScenarioActions.StartGenerator, CancellationToken.None);
+        Assert.Equal((ActionStates.Error, "action_failed"), (second.State, second.Code));
+        Assert.Single(r.Processes.Calls);
+        Assert.Equal(ComponentStates.Up, r.State.Snapshot[SystemComponents.Generator]);
+
+        // the probe noticed that the generator died
+        r.State.SetComponent(SystemComponents.Generator, ComponentStates.Unknown);
+        Assert.Equal(ActionStates.Done, (await r.Service.RunAsync(ScenarioActions.StartGenerator, CancellationToken.None)).State);
+        Assert.Equal(2, r.Processes.Calls.Count);
+
+        // a reset runs while the stream does, and the stream can be started after it
+        await r.Service.RunAsync(ScenarioActions.Reset, CancellationToken.None);
+        Assert.Equal(ComponentStates.Unknown, r.State.Snapshot[SystemComponents.Generator]);
+        Assert.Equal(ActionStates.Done, (await r.Service.RunAsync(ScenarioActions.StartGenerator, CancellationToken.None)).State);
+    }
+
+    [Fact]
+    public async Task NoStartBeforeTheFirstLookAtTheReadings()
+    {
+        var hub = new EventHub();
+        var opts = TestHelpers.Options();
+        var state = new SystemState(hub);
+        var processes = new FakeProcessRunner();
+        var probe = new GeneratorProbe(state, hub, new AlertFeedGate(), opts, TestHelpers.Log<GeneratorProbe>());
+        var service = new ScenarioService(processes, new FakeToxiproxy(), new ScenarioConfig(opts), new LevelSettingsStore(opts),
+            new Timeline(hub), new LevelLog(), state, hub, new AlertFeedGate(), opts, TestHelpers.Log<ScenarioService>(), probe: probe);
+        Assert.Equal("action_failed", (await service.RunAsync(ScenarioActions.StartGenerator, CancellationToken.None)).Code);
+        Assert.Empty(processes.Calls);
+        probe.NoteLook();
+        Assert.Equal(ActionStates.Done, (await service.RunAsync(ScenarioActions.StartGenerator, CancellationToken.None)).State);
+    }
+
+    [Fact]
+    public async Task ANewGeneratorDropsTheScenarioOfTheOneBefore()
+    {
+        var hub = new EventHub();
+        var opts = TestHelpers.Options();
+        var states = new ScenarioStateConsumer(hub, new AlertFeedGate(), opts, TestHelpers.Log<ScenarioStateConsumer>());
+        states.NoteOffset(0, 5, endOfPartition: false);
+        states.Apply("""{"commandId":"c1","event":"burst","state":"started","zones":["017"],"startedAt":1000,"durationSec":360,"at":1}""");
+        Assert.True(states.IsRunning(2000));
+        var service = new ScenarioService(new FakeProcessRunner(), new FakeToxiproxy(), new ScenarioConfig(opts), new LevelSettingsStore(opts),
+            new Timeline(hub), new LevelLog(), new SystemState(hub), hub, new AlertFeedGate(), opts, TestHelpers.Log<ScenarioService>(), scenarioStates: states);
+        await service.RunAsync(ScenarioActions.StartGenerator, CancellationToken.None);
+        Assert.False(states.IsRunning(2000));
+        // the offsets are kept: a topic recreated by the reset script is still noticed
+        Assert.True(states.NoteOffset(0, 0, endOfPartition: false));
+    }
+
+    [Fact]
     public async Task GeneratorFailureIsReportedAsACode()
     {
         var r = Build();
