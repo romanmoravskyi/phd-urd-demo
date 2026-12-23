@@ -759,4 +759,13 @@ public sealed class StorageTests
         cell = cell[..cell.IndexOf("</td>", StringComparison.Ordinal)];
         Assert.Matches(@"if \(r\.Stage != EpisodeStages\.Deleted\)\s*\{\s*<span class=""mono index"" title=""@r\.Index""><span>@IndexHead\(r\.Index\)</span><span>@IndexTail\(r\.Index\)</span></span>\s*\}", cell);
     }
+
+    [Fact]
+    public void TheActionCellOfADeletedRowStaysEmpty()
+    {
+        var page = File.ReadAllText(Path.Combine(TestHelpers.RepoRoot(), "src", "web", "Components", "Pages", "StoragePage.razor"));
+        var cell = page[page.IndexOf("<td class=\"act\">", StringComparison.Ordinal)..];
+        cell = cell[..cell.IndexOf("</td>", StringComparison.Ordinal)];
+        Assert.Matches(@"^<td class=""act"">\s*(@\*.*?\*@\s*)?@if \(r\.Stage != EpisodeStages\.Deleted\)\s*\{[\s\S]*storage\.export[\s\S]*storage\.delete[\s\S]*\}\s*$", cell);
+    }
 }

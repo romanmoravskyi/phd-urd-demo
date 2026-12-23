@@ -113,16 +113,20 @@ else
                         <td class="num size">@Size(r.Bytes)</td>
                         <td class="num both"><span>@DocsCell(r)</span><span>@Size(r.Bytes)</span></td>
                         <td class="act">
-                            @if (r.CanDelete && !Runner.Running)
+                            @* a deleted episode has nothing left to export or delete *@
+                            @if (r.Stage != EpisodeStages.Deleted)
                             {
-                                <a class="dl" href="@("/api/storage/episodes/" + r.Index + "/export")" download="@(r.Index + ".ndjson")">@T("storage.export")</a>
+                                @if (r.CanDelete && !Runner.Running)
+                                {
+                                    <a class="dl" href="@("/api/storage/episodes/" + r.Index + "/export")" download="@(r.Index + ".ndjson")">@T("storage.export")</a>
+                                }
+                                else
+                                {
+                                    <span class="dl" aria-disabled="true">@T("storage.export")</span>
+                                }
+                                <FluentButton Appearance="Appearance.Outline" Class="danger" Disabled="@(!r.CanDelete || _busy || Runner.Running)"
+                                              OnClick="@(() => _confirm = r)">@T("storage.delete")</FluentButton>
                             }
-                            else
-                            {
-                                <span class="dl" aria-disabled="true">@T("storage.export")</span>
-                            }
-                            <FluentButton Appearance="Appearance.Outline" Class="danger" Disabled="@(!r.CanDelete || _busy || Runner.Running)"
-                                          OnClick="@(() => _confirm = r)">@T("storage.delete")</FluentButton>
                         </td>
                     </tr>
                 }
