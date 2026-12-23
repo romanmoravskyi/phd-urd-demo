@@ -147,15 +147,19 @@ h1:focus, main:focus { outline: none; }
 .chip .x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
 
-/* window strip of the incident card: one cell per window in the colour of its level; a wider gap marks where an episode starts or ends */
+/* window strip of the incident card: one cell per window in the colour and the height of its level, so less detail is a
+   lower bar; NONE is an empty frame, an unknown level a dashed one. The button keeps its full size, ::before draws the bar.
+   ::after is the ring of the selected cell; the focus ring fits between the two. A wider gap marks where an episode starts or ends */
 .window-strip { display: flex; flex-wrap: wrap; gap: 4px; }
-.window-cell { width: 20px; height: 28px; padding: 0; border: 0; border-radius: 4px; cursor: pointer; background: var(--lvl-unknown-dot); }
+.window-cell { position: relative; width: 20px; height: 28px; padding: 0; border: 0; border-radius: 4px; cursor: pointer; background: none; }
 .window-cell.boundary { margin-left: 8px; }
-.window-cell[data-level="DETAILED"] { background: var(--lvl-detailed-dot); }
-.window-cell[data-level="CONTEXT"] { background: var(--lvl-context-dot); }
-.window-cell[data-level="SUMMARY"] { background: var(--lvl-summary-dot); }
-.window-cell[data-level="NONE"] { background: var(--lvl-none-dot); }
-.window-cell[aria-selected="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.window-cell::before { content: ""; position: absolute; inset: 0; box-sizing: border-box; border: 2px dashed var(--lvl-unknown-dot); border-radius: 4px; }
+.window-cell[data-level="DETAILED"]::before { border: 0; background: var(--lvl-detailed-dot); }
+.window-cell[data-level="CONTEXT"]::before { top: 9px; border: 0; background: var(--lvl-context-dot); }
+.window-cell[data-level="SUMMARY"]::before { top: 18px; border: 0; background: var(--lvl-summary-dot); }
+.window-cell[data-level="NONE"]::before { border: 2px solid var(--lvl-none-dot); }
+.window-cell[aria-selected="true"]::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--accent-text); border-radius: 8px; }
+.window-cell:focus-visible { outline: 2px solid var(--text); outline-offset: 0; }
 
 /* profile circle and menu */
 .profile { position: relative; flex: none; }

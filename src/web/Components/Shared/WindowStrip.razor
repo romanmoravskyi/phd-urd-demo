@@ -1,6 +1,6 @@
 @inherits LocalizedComponent
 
-@* one cell per window in the colour of its level; a wider gap marks where an episode starts or ends; the colours are the level tokens of app.css *@
+@* one cell per window in the colour and the height of its level; a wider gap marks where an episode starts or ends; both are set in app.css by data-level *@
 <div class="window-strip" role="listbox" aria-label="@T("incidentCard.strip")">
     @foreach (var c in Cells)
     {

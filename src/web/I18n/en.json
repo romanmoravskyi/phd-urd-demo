@@ -387,7 +387,7 @@
   "incidentList.closedBy.CLEAN_WINDOWS": "windows without anomaly",
   "incidentList.closedBy.MANUAL_CLOSE": "by the dispatcher: {reason}",
   "incidentList.closedBy.RESTART": "job restart",
-  "incidentCard.strip.help": "A cell is a one-minute window of the zone; its colour shows the detail level. A wider gap separates episodes. A cell opens the records of its window.",
+  "incidentCard.strip.help": "A cell is a one-minute window of the zone; its colour and height show the detail level. A wider gap separates episodes. A cell opens the records of its window.",
   "control.reset.title": "Reset the stand?",
   "control.reset.text": "Storage, incidents and episodes are deleted, and the stand starts again without the reading stream. This cannot be undone.",
   "control.scenario.label": "Scenario",
