@@ -12,10 +12,20 @@ Copied sources
 --------------
 Code below is copied from the author's own research code of the PhD work,
 under the same author and licence: the code of the published studies (the
-backpressure controller) and the code of the provenance-aging study. Neither is
-public. Every later edit to the behaviour of a copied file is marked with a
-"demo:" comment (// demo: in Java and C#, # demo: in YAML, properties and
-PowerShell).
+backpressure controller) and the code of the provenance-aging study. The
+repositories the files were copied from are private. Every later edit to the
+behaviour of a copied file is marked with a "demo:" comment (// demo: in Java
+and C#, # demo: in YAML, properties and PowerShell).
+
+Most of the copied code is also published, in an edited form, with the articles:
+  the backpressure controller, its test and the sink throttle:
+      https://github.com/romanmoravskyi/phd-tapr-csit-2026-provenance-level-control
+  the base job, the reading generator and the aging steps:
+      https://github.com/romanmoravskyi/phd-ntu-dp-2026-provenance-staged-reduction
+  the episode sealing and the Hetzner deployment:
+      https://github.com/romanmoravskyi/phd-nltu-2027-provenance-index-sealing
+The backpressure case of selectControlSource and withStorageBackpressureTarget
+are not in these repositories.
 
 From the aging-study code
   src/job/ (the Maven module: pom.xml, src/main/avro, src/main/resources and

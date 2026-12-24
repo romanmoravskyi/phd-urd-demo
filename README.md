@@ -40,18 +40,24 @@ framework of the dissertation, and adapts the methods of these publications:
   Resource-Aware Real-Time Stream Processing. *Technology Audit and Production Reserves*,
   vol. 3, no. 2(89), pp. 60–65, 2026. doi:10.15587/2706-5448.2026.362294
   (the levels of provenance detail and the controller that lowers them under load)
+  Code: https://github.com/romanmoravskyi/phd-tapr-csit-2026-provenance-level-control
+  (tag `tapr-2026`)
 - R. Moravskyi, Y. Levus. Control Signal Selection for Real-Time Provenance-Granularity in
   Apache Flink. IEEE 20th International Conference on Computer Science and Information
   Technologies (CSIT 2026), accepted.
   (the backpressure signal of the storage path that the controller reads)
+  Code and data: https://github.com/romanmoravskyi/phd-tapr-csit-2026-provenance-level-control
+  (tag `csit-2026`)
 - R. Moravskyi, Y. Levus. Improvement of a Data Provenance Storage Method by Staged Reduction of
   Detail in Stored Records. *Information Technology: Computer Science, Software Engineering and
   Cyber Security*, no. 4, pp. 308–315, 2026. doi:10.32782/IT/2026-4-32
   (the staged aging of stored provenance: detailed, summarised, aggregated, deleted with an audit record)
+  Code and data: https://github.com/romanmoravskyi/phd-ntu-dp-2026-provenance-staged-reduction
 - R. Moravskyi, Y. Levus. Improvement of a Lifecycle Control Method for Provenance Metadata
   Indices in Stream Processing Software. *Scientific Bulletin of UNFU* («Науковий вісник НЛТУ
   України»), vol. 37, no. 1, 2027, accepted.
   (one index per episode of detailed collection, sealed when the episode ends)
+  Code and data: https://github.com/romanmoravskyi/phd-nltu-2027-provenance-index-sealing
 
 The demo adapts these methods for the show; its values are settings of this build, not the
 published results.
