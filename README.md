@@ -1,5 +1,7 @@
 # phd-urd-demo
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25597390.svg)](https://doi.org/10.5281/zenodo.25597390)
+
 Demo build («демонстраційна збірка») of the adaptive data-provenance methods of a PhD work at Lviv
 Polytechnic National University, adapted to a water distribution network. A Flink job reads the pressure
 and flow readings of the devices of each zone, checks every zone window for an anomaly and captures
