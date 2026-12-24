@@ -18,7 +18,7 @@ as the published, validated ones.
 
 | path | what |
 |---|---|
-| `CONTRIBUTING.md`, `README.md`, `NOTICE`, `LICENSE` | this file, the readme, attribution of copied code, Apache-2.0 |
+| `CONTRIBUTING.md`, `README.md`, `NOTICE`, `LICENSE`, `CITATION.cff` | this file, the readme, attribution of copied code, Apache-2.0, citation data |
 | `Demo.slnx` | one .NET solution: web app, generator, contracts, tests |
 | `global.json` | pins the .NET SDK major version |
 | `src/job/` | Flink job (Maven, the only Maven module); `resources/demo.properties` |

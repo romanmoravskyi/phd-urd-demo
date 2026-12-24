@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "URD demo: data-provenance control on a water distribution network"
+type: software
+authors:
+  - family-names: Moravskyi
+    given-names: Roman
+    affiliation: "Lviv Polytechnic National University"
+    orcid: "https://orcid.org/0000-0002-6695-1920"
+repository-code: "https://github.com/romanmoravskyi/phd-urd-demo"
+license: Apache-2.0
