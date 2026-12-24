@@ -183,6 +183,11 @@ may not find its state; submit it again (Reset or Apply in Settings).
 | `scenarios/` | `water-incident.json`: generator settings, storage slowdowns and the scenarios of the show |
 | `scripts/` | PowerShell scripts that drive the stack |
 
+## Citation
+
+To cite this software, use [`CITATION.cff`](CITATION.cff). Releases are archived on Zenodo:
+https://doi.org/10.5281/zenodo.25597390
+
 ## License
 
 Copyright 2026 Roman Moravskyi. Licensed under the Apache License, Version 2.0; see [`LICENSE`](LICENSE).
