@@ -37,10 +37,12 @@ framework of the dissertation, and adapts the methods of these publications:
 - R. Moravskyi, Y. Levus. Analysis of Real-Time Processing Approaches for Large Data Volumes in
   Metering Infrastructure. *Journal of Lviv Polytechnic National University: Information Systems
   and Networks*, no. 15, pp. 169–183, 2024. doi:10.23939/sisn2024.15.169
+  Journal page: https://science.lpnu.ua/sisn/all-volumes-and-issues/volume-15-2024/analysis-real-time-processing-approaches-large-data
   (the review behind the problem: streams of readings from metering networks)
 - R. Moravskyi, Y. Levus. Development of an Adaptive Data Provenance Control Method for
   Resource-Aware Real-Time Stream Processing. *Technology Audit and Production Reserves*,
   vol. 3, no. 2(89), pp. 60–65, 2026. doi:10.15587/2706-5448.2026.362294
+  Journal page: https://journals.uran.ua/tarp/article/view/362294
   (the levels of provenance detail and the controller that lowers them under load)
   Code: https://github.com/romanmoravskyi/phd-tapr-csit-2026-provenance-level-control
   (tag `tapr-2026`)
@@ -53,12 +55,14 @@ framework of the dissertation, and adapts the methods of these publications:
 - R. Moravskyi, Y. Levus. Improvement of a Data Provenance Storage Method by Staged Reduction of
   Detail in Stored Records. *Information Technology: Computer Science, Software Engineering and
   Cyber Security*, no. 4, pp. 308–315, 2026. doi:10.32782/IT/2026-4-32
+  Journal page: https://journals.politehnica.dp.ua/index.php/it/article/view/1311
   (the staged aging of stored provenance: detailed, summarised, aggregated, deleted with an audit record)
   Code and data: https://github.com/romanmoravskyi/phd-ntu-dp-2026-provenance-staged-reduction
 - R. Moravskyi, Y. Levus. Improvement of a Lifecycle Control Method for Provenance Metadata
   Indices in Stream Processing Software. *Scientific Bulletin of UNFU* («Науковий вісник НЛТУ
   України»), vol. 36, no. 6, pp. 30–38, 2026.
-  https://nv.nltu.edu.ua/index.php/journal/article/view/3028
+  doi:10.36930/40360603
+  Journal page: https://nv.nltu.edu.ua/index.php/journal/article/view/3028
   (one index per episode of detailed collection, sealed when the episode ends)
   Code and data: https://github.com/romanmoravskyi/phd-nltu-2027-provenance-index-sealing
 
