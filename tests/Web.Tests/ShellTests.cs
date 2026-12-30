@@ -55,7 +55,7 @@ public sealed partial class ShellTests
         var uk = Load("uk");
         Assert.Equal("детальний", uk["level.DETAILED"]);
         Assert.Equal("зведений", uk["level.SUMMARY"]);
-        Assert.Equal("без метаданих", uk["level.NONE"]);
+        Assert.Equal("без відстеження", uk["level.NONE"]);
         Assert.Equal("Рівень:", uk["chip.level"]);
         Assert.Contains("{code}", uk["chip.level.hint"], StringComparison.Ordinal);
         Assert.Contains("{code}", Load("en")["chip.level.hint"], StringComparison.Ordinal);

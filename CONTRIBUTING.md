@@ -91,5 +91,5 @@ the `demo-` prefix. `docker compose down -v` runs only with this repo's compose 
 ## Writing
 
 - Prose (comments, `NOTICE`, commit messages, on-screen strings): no em dashes; plain, short sentences.
-- Ukrainian on-screen text uses Ukrainian terms, not English loanwords: «простежуваність даних» (data
+- Ukrainian on-screen text uses Ukrainian terms, not English loanwords: «відстеження походження даних» (data
   provenance), «зворотний тиск» (backpressure), «затримка» (latency), «пропускна здатність» (throughput).
