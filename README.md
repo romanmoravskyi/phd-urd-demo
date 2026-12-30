@@ -29,8 +29,8 @@ no measured numbers. All data in the repository is synthetic.
 
 The demo belongs to the PhD dissertation by Roman Moravskyi, "Methods and tools for data-provenance
 control in distributed stream-processing software systems" («Методи та засоби керування
-простежуваністю даних у розподілених програмних системах потокового оброблення», Lviv Polytechnic
-National University, scientific supervisor Ye. V. Levus). The dissertation describes the demo in
+відстеженням походження даних у розподілених програмних системах потокового оброблення», Lviv
+Polytechnic National University, scientific supervisor Ye. V. Levus). The dissertation describes the demo in
 subsection 4.6. It runs on [URD](https://github.com/romanmoravskyi/phd-urd), the provenance-control
 framework of the dissertation, and adapts the methods of these publications:
 
@@ -57,7 +57,8 @@ framework of the dissertation, and adapts the methods of these publications:
   Code and data: https://github.com/romanmoravskyi/phd-ntu-dp-2026-provenance-staged-reduction
 - R. Moravskyi, Y. Levus. Improvement of a Lifecycle Control Method for Provenance Metadata
   Indices in Stream Processing Software. *Scientific Bulletin of UNFU* («Науковий вісник НЛТУ
-  України»), vol. 37, no. 1, 2027, accepted.
+  України»), vol. 36, no. 6, pp. 30–38, 2026.
+  https://nv.nltu.edu.ua/index.php/journal/article/view/3028
   (one index per episode of detailed collection, sealed when the episode ends)
   Code and data: https://github.com/romanmoravskyi/phd-nltu-2027-provenance-index-sealing
 
