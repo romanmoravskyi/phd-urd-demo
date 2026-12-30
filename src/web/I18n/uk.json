@@ -303,7 +303,7 @@
   "answer.window": "Вікно {from}–{to}",
   "answer.captureLevel": "рівень деталізації:",
   "answer.unreachable": "Сховище не відповідає",
-  "answer.none": "Метадані не збиралися",
+  "answer.none": "Походження даних не відстежувалося",
   "answer.pending": "Очікує запису",
   "answer.moved.summary": "Після кроку D1: зведені записи, один на прилад і вікно",
   "answer.moved.aggregate": "Після кроку D2: агреговані записи, один на прилад за {n} хв",
