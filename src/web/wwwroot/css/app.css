@@ -341,7 +341,7 @@ dl.kv.level-facts { padding-top: 12px; border-top: 1px solid var(--stroke); gap:
 dl.kv.level-facts dd { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; }
 /* a long key wraps instead of pushing the values out of the card */
 dl.kv.level-facts { grid-template-columns: minmax(0, 10em) minmax(0, 1fr); }
-@media (max-width: 1000px) { dl.kv.level-facts { grid-template-columns: minmax(0, 9em) minmax(0, 1fr); } }
+@media (max-width: 1000px) { dl.kv.level-facts { grid-template-columns: minmax(0, 7.9em) minmax(0, 1fr); } }
 .chart-card { padding-bottom: 8px; }
 .chart-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 12px; }
 .chart-head { flex-wrap: wrap; row-gap: 4px; }
@@ -384,7 +384,7 @@ dl.kv.level-facts { grid-template-columns: minmax(0, 10em) minmax(0, 1fr); }
 table.journal th.time, table.journal td.time { width: 120px; }
 table.journal th.change, table.journal td.change { width: 330px; }
 table.journal td:nth-child(2) { white-space: nowrap; }
-@media (max-width: 1000px) { table.journal th.time, table.journal td.time { width: auto; } table.journal th.change, table.journal td.change { width: auto; white-space: nowrap; } }
+@media (max-width: 1000px) { table.journal th.time, table.journal td.time { width: auto; } table.journal th.change, table.journal td.change { width: auto; white-space: nowrap; } table.plain.journal .arrow { margin: 0 4px; } }
 
 /* empty, loading and error states (StatePanel): one centred line in a card where the content would be */
 .card.state-card { padding: 0; }
